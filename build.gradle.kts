@@ -41,6 +41,7 @@ dependencies {
     implementation("org.openrewrite:rewrite-kotlin")
     implementation("org.openrewrite:rewrite-toml")
     implementation("org.openrewrite:rewrite-javascript")
+    implementation("org.openrewrite:rewrite-python")
     implementation("org.openrewrite:rewrite-json")
     implementation("org.openrewrite:rewrite-properties")
     implementation("org.openrewrite:rewrite-yaml")
@@ -82,7 +83,9 @@ tasks.check { dependsOn(tck) }
 listOf(
     "providers.OseraMavenCentralCare",
     "providers.SemverV2BuildMetadata",
-    "providers.npm.NextPatchPrerelease"
+    "providers.npm.NextPatchPrerelease",
+    "providers.python.LocalLabel",
+    "providers.python.PostReleaseLocalLabel"
 ).forEach { scheme ->
     val name = scheme.substringAfterLast('.')
     val run = tasks.register<Test>("tck$name") {
@@ -135,6 +138,34 @@ val ruby = tool("ruby", "/usr/local/opt/ruby/bin/ruby", "/opt/homebrew/opt/ruby/
 val pnpm = tool("pnpm", "pnpm")
 val yarn = tool("yarn", "yarn")
 val corepack = tool("corepack", "corepack")
+val python = tool("python", "python3")
+
+val pipVersion = "26.3"
+val uvVersion = "0.13.9"
+val pythonVenv = layout.buildDirectory.dir("python/venv")
+
+fun exitsZero(vararg command: String): Boolean = runCatching {
+    ProcessBuilder(*command)
+        .redirectErrorStream(true)
+        .start()
+        .let { it.inputStream.readAllBytes(); it.waitFor() == 0 }
+}.getOrDefault(false)
+
+fun pythonIsUsable(path: String) = exitsZero(path, "-c", "import sys; sys.exit(0 if sys.version_info >= (3, 10) else 1)")
+
+val installPythonTools = tasks.register<Exec>("installPythonTools") {
+    description = "Installs the pip and uv the Python cells resolve with, into a venv of their own"
+    onlyIf { python.isPresent && pythonIsUsable(python.get()) }
+    inputs.property("pip", pipVersion)
+    inputs.property("uv", uvVersion)
+    outputs.dir(pythonVenv)
+    val venv = pythonVenv.get().asFile.absolutePath
+    commandLine(
+        "/bin/sh", "-c",
+        "\"$1\" -m venv --clear \"$2\" && \"$2/bin/python\" -m pip install --quiet --disable-pip-version-check pip==$3 uv==$4",
+        "sh", python.getOrElse("python3"), venv, pipVersion, uvVersion
+    )
+}
 
 val installRenovate = tasks.register<Exec>("installRenovate") {
     description = "Installs Renovate, one half of the remediation matrix that is not a recipe"
@@ -162,12 +193,7 @@ val installRenovate = tasks.register<Exec>("installRenovate") {
 // macOS ships Ruby 2.6 and Ubuntu 24.04 ships 3.2, both of which the Dependabot gems reject: they
 // require 3.3. Testing only that a ruby exists lets the gem install fail the whole build rather
 // than skipping the cells it feeds.
-fun rubyIsUsable(path: String): Boolean = runCatching {
-    ProcessBuilder(path, "-e", "exit(Gem::Version.new(RUBY_VERSION) >= Gem::Version.new('3.3') ? 0 : 1)")
-        .redirectErrorStream(true)
-        .start()
-        .let { it.inputStream.readAllBytes(); it.waitFor() == 0 }
-}.getOrDefault(false)
+fun rubyIsUsable(path: String) = exitsZero(path, "-e", "exit(Gem::Version.new(RUBY_VERSION) >= Gem::Version.new('3.3') ? 0 : 1)")
 
 val installDependabot = tasks.register<Exec>("installDependabot") {
     description = "Installs Dependabot's Maven, Gradle and npm gems, the other half"
@@ -191,7 +217,19 @@ tasks.withType<Test>().configureEach {
     doFirst { npmrc.parentFile.mkdirs() }
     systemProperty("osera.npmrc", npmrc.absolutePath)
     environment("npm_config_userconfig", npmrc.absolutePath)
-    dependsOn(installRenovate, installDependabot)
+    dependsOn(installRenovate, installDependabot, installPythonTools)
+    // Only a Python that passes the check above, so a venv left by an earlier run is not used.
+    val venv = pythonVenv.get().asFile
+    val pythonUsable = providers.provider { python.isPresent && pythonIsUsable(python.get()) }
+    inputs.property("pythonUsable", pythonUsable)
+    doFirst {
+        if (pythonUsable.get()) {
+            systemProperty("osera.python.pip", venv.resolve("bin/pip").absolutePath)
+            systemProperty("osera.python.uv", venv.resolve("bin/uv").absolutePath)
+        }
+    }
+    systemProperty("osera.python.pip.version", pipVersion)
+    systemProperty("osera.python.uv.version", uvVersion)
     systemProperty("osera.renovate", renovateHome.get().asFile.absolutePath)
     systemProperty("osera.dependabot", dependabotGems.get().asFile.absolutePath)
     // What each external tool decided, in its own words, next to the report that summarises it.
