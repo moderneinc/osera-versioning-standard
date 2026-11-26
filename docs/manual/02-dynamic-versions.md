@@ -217,3 +217,159 @@ This is not a cost of OSERA's scheme. The gate cannot see a producer token and d
 prerelease from a release; it reads a date, and it holds the maintainer's own security release back
 exactly as hard as it holds ours. It belongs in this chapter because it puts a floor under how fast
 any backpatch reaches a Yarn consumer, and nothing a producer does can lower it.
+
+## Python
+
+PEP 440 keeps a prerelease out of a range unless the range asks for one or nothing else satisfies
+it. A local label is not a prerelease, so nothing filters `1.4.1+osera.1` out, and it sorts above
+`1.4.1` as a backpatch does on the JVM. The index holds the same history as the npm registry. The
+maintainer's releases are on a mirror standing in for PyPI, and the backpatch is on a patch index
+merged with the mirror behind one URL:
+
+```
+1.4.0   1.4.1   [1.4.1+osera.1]   1.5.0   2.0.0
+```
+
+### What a declared requirement resolves to
+
+| declared | resolves to | reaches the backpatch |
+|---|---|---|
+| `>1.4.1,<1.5` | nothing resolves | ❌ |
+| `~=1.4` | `1.5.0` | ❌ |
+| `>=1.4,<2` | `1.5.0` | ❌ |
+| `>=1.4.1` | `2.0.0` | ❌ |
+| (no constraint) | `2.0.0` | ❌ |
+| `==1.4.1` | `1.4.1+osera.1` | ✅ |
+| `~=1.4.1` | `1.4.1+osera.1` | ✅ |
+| `==1.4.*` | `1.4.1+osera.1` | ✅ |
+| `~=1.4.0` | `1.4.1+osera.1` | ✅ |
+| `>=1.4.1,<1.5` | `1.4.1+osera.1` | ✅ |
+| `>1.4.0,<1.5` | `1.4.1+osera.1` | ✅ |
+| | | **6 / 11** |
+
+Six of eleven reach the backpatch, in pip and uv alike, with no tool involved. Four of the misses
+leave `1.4.x` for `1.5.0` or `2.0.0`, the npm caret's answer, and those consumers never needed a
+backpatch. The fifth is `>1.4.1,<1.5`, which resolves nothing: PEP 440 does not let an exclusive
+`>1.4.1` match a local version of `1.4.1`, so a consumer who asked for anything after the vulnerable
+release is refused ours along with it.
+
+**So on Python a remediator rarely has to rewrite a declaration that keeps the consumer on `1.4.x`.**
+
+### Where the backpatch is served from
+
+A patch index can be merged with the mirror behind one URL, added as an extra index beside it, or
+made the primary index with the mirror as the extra. The mirror holds `1.4.0` and `1.4.1`, and the
+last column and the `==1.4.1` column add `1.4.2`.
+
+| resolver | the patch index is | `==1.4.1` | `~=1.4.1`, before `1.4.2` ships | `~=1.4.1`, once it ships |
+|---|---|---|---|---|
+| pip | merged with the mirror | ✅ | ✅ | `1.4.2` |
+| pip | an extra index | ✅ | ✅ | `1.4.2` |
+| pip | the primary index | ✅ | ✅ | `1.4.2` |
+| uv | merged with the mirror | ✅ | ✅ | `1.4.2` |
+| uv | an extra index | ✅ | ✅ | the backpatch, stuck |
+| uv | the primary index | ❌ `1.4.1` | ❌ `1.4.1` | `1.4.2` |
+
+pip reads every index it is given and takes the highest match, so the layout makes no difference to
+it. uv by default stops "at the first index on which a given package is available", as its [index
+documentation][uv-indexes] puts it, and it consults the primary index, which it calls the default,
+last. With the patch index primary, uv finds the package on the mirror first and never sees the
+backpatch. With it extra, uv finds the package on the patch index first and never sees `1.4.2`, so
+the consumer stays on our build after the maintainer's fix ships. Merged, uv behaves as pip does.
+The backpatch has to be served from the index the consumer already uses, merged with the mirror, and
+every table from here on is measured that way.
+
+### Which constraint a remediator should write
+
+Where the declaration does not reach the backpatch, a remediator can write in three places: the
+declaration, a constraint (uv's `constraint-dependencies` or pip's `-c` file), which narrows what
+the graph may resolve to, or uv's `override-dependencies`, which replaces what every package in the
+graph asks for and has no pip equivalent. In each it can name the backpatch exactly, write
+`==1.4.1`, which admits every backpatch of the release and `1.4.1` itself, or write `~=1.4.1`, which
+also admits the maintainer's later patches on the line.
+
+On the merged index every one of these we ran, written when two of our backpatches are already
+published, reaches the newer one, under pip and uv. They differ once more ships. Each column below
+is a uv override written while the index held only our first backpatch, into a project declaring
+`~=1.4.0`, and resolved afresh once the index holds more. `constraint-dependencies` and pip's `-c`
+file give the same answers.
+
+| the index also holds | `~=1.4.1` | `==1.4.1` | `==1.4.1+osera.1` |
+|---|---|---|---|
+| nothing more | the backpatch | the backpatch | the backpatch |
+| our own second backpatch | `1.4.1+osera.2` | `1.4.1+osera.2` | the backpatch, stuck |
+| the maintainer's `1.4.2` | `1.4.2` | the backpatch, stuck | the backpatch, stuck |
+| the maintainer's unreleased `1.4.2rc1` | the backpatch | the backpatch | the backpatch |
+| a rival producer's `1.4.1+zenith.1` | `1.4.1+zenith.1` | `1.4.1+zenith.1` | the backpatch |
+
+The exact pin behaves as on npm, and nothing in the table moves it. `==1.4.1` follows our
+backpatches and stops there, still holding the consumer on our build after `1.4.2` ships. `~=1.4.1`
+takes our second backpatch with nothing rewritten and hands the consumer back to the maintainer when
+`1.4.2` ships, which is the case for the tilde on npm, and unlike the tilde it keeps the release
+candidate out. It is the range we recommend.
+
+It has three costs. A rival's backpatch of the same release wins whenever its token sorts after
+`osera`, as `zenith` does, which chapter 4 takes up. It also admits the vulnerable `1.4.1`, so a
+consumer who cannot see the backpatch resolves `1.4.1` and reports success, which is why the index
+layout matters. And a lockfile does not move on its own, as the lockfile section below measures.
+
+A transitive dependency decides between a constraint and an override, because the parent that
+requires it has a say:
+
+| the parent requires | nothing done | constraint, `~=1.4.1` | constraint, exact | override, `~=1.4.1` | override, exact |
+|---|---|---|---|---|---|
+| `==1.4.1` | ✅ | ✅ | ✅ | ✅ | ✅ |
+| `~=1.4.1` | ✅ | ✅ | ✅ | ✅ | ✅ |
+| `===1.4.1` | ❌ `1.4.1` | ❌ `1.4.1` | ❌ nothing resolves | ✅ | ✅ |
+| | **2 / 3** | **2 / 3** | **2 / 3** | **3 / 3** | **3 / 3** |
+
+The rows are uv's, and pip gives the same answers in the three columns it has. A constraint can only
+narrow what the parent allows, and an override replaces the parent's requirement. Behind `==1.4.1`
+that makes no difference, because `==1.4.1` matches a local label. Behind `===1.4.1`, which PEP 440
+defines as a plain string comparison, only an override gets there. **So the remediator should write
+a uv override of `acme-logger~=1.4.1` in `override-dependencies`.** It is the mechanism chapter 3's
+npm section uses to pin a package wherever it appears. pip has no override, so on pip it is
+`~=1.4.1` in a constraints file, which a parent's `===1.4.1` keeps out.
+
+### What a lockfile does
+
+All of that is a fresh resolve. This project was locked on `1.4.1` before the backpatch existed, and
+it declares `~=1.4.1`, which admits the backpatch.
+
+| after the backpatch is published | result |
+|---|---|
+| `uv lock` | ❌ stays on `1.4.1` |
+| `uv lock --check` | ❌ passes |
+| `uv lock --upgrade-package` | ✅ |
+| `uv lock --upgrade-package`, locked on our first backpatch, once the second ships | ✅ |
+
+A plain re-lock keeps what the lockfile holds, and `uv lock --check`, which is what CI runs to catch
+a stale lockfile, reports this one as current. Of the commands we ran, only `--upgrade-package`
+moves the project. Writing an override moves it too: added after the backpatch was published, each
+of the three forms took the project to it on the next plain `uv lock`.
+
+### How old a version has to be
+
+pip has [`--uploaded-prior-to`][pip-uploaded] and uv has [`exclude-newer`][uv-exclude-newer]. uv's
+settings reference gives the default as none and pip's documentation gives no default, so, unlike
+Yarn Berry's gate, they apply only where someone sets one. With each set to one day ago, and the
+index dating the version in each row to now and everything else to 2020:
+
+| published minutes ago | pip | uv |
+|---|---|---|
+| our backpatch, asked for exactly | ❌ nothing resolves | ❌ nothing resolves |
+| the maintainer's `1.4.2`, asked for by `~=1.4.1` | ❌ `1.4.1` | ❌ `1.4.1` |
+
+These are Yarn's two rows, with the backpatch asked for exactly, and they get Yarn's answers.
+
+### What we have not measured
+
+uv's other index strategies, `unsafe-first-match` and `unsafe-best-match`, and `[tool.uv.sources]`,
+any of which would change the layout table for a consumer who opts in. `uv pip install`, as distinct
+from `uv lock`. A second backpatch published after an override has moved a locked project. An
+override against a parent that needs a later release than `~=1.4.1` allows. Poetry, PDM and
+pip-tools, which this suite does not drive.
+
+[uv-indexes]: https://docs.astral.sh/uv/concepts/indexes/#searching-across-multiple-indexes
+[uv-exclude-newer]: https://docs.astral.sh/uv/reference/settings/#exclude-newer
+[pip-uploaded]: https://pip.pypa.io/en/stable/cli/pip_install/#cmdoption-uploaded-prior-to
