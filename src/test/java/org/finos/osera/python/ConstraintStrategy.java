@@ -11,6 +11,8 @@ public enum ConstraintStrategy {
     BASE_PIN,
     /** The declaration becomes {@code ==<backpatch>}. */
     EXACT_PIN,
+    /** The declaration becomes the scheme's compatible-release range, which also admits the maintainer's next patch. */
+    COMPATIBLE_DECLARATION,
     /** The declaration stays; a constraint ({@code -c} for pip, {@code constraint-dependencies} for uv) names the backpatch. */
     CONSTRAINTS,
     /** The declaration stays; uv's {@code override-dependencies} names the backpatch. */
@@ -42,6 +44,7 @@ public enum ConstraintStrategy {
             case UNCHANGED -> new Requirements(declared, null, null);
             case BASE_PIN -> new Requirements(name + "==" + base, null, null);
             case EXACT_PIN -> new Requirements(pinned, null, null);
+            case COMPATIBLE_DECLARATION -> new Requirements(compatible, null, null);
             case CONSTRAINTS -> new Requirements(declared, pinned, null);
             case OVERRIDE -> new Requirements(declared, null, pinned);
             case RANGE_CONSTRAINTS -> new Requirements(declared, ranged, null);
