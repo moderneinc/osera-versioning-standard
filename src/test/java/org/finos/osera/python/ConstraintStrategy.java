@@ -13,7 +13,10 @@ public enum ConstraintStrategy {
     EXACT_PIN,
     /** The declaration becomes the scheme's compatible-release range, which also admits the maintainer's next patch. */
     COMPATIBLE_DECLARATION,
-    /** The declaration stays; a constraint ({@code -c} for pip, {@code constraint-dependencies} for uv) names the backpatch. */
+    /**
+     * The declaration stays; a constraint ({@code -c} for pip and pip-compile, {@code constraint-dependencies}
+     * for uv, a direct dependency for Poetry, which has no constraints) names the backpatch.
+     */
     CONSTRAINTS,
     /** The declaration stays; uv's {@code override-dependencies} names the backpatch. */
     OVERRIDE,
@@ -26,7 +29,7 @@ public enum ConstraintStrategy {
     /** As {@link #OVERRIDE}, with a compatible-release range that also admits the maintainer's next patch. */
     COMPATIBLE_OVERRIDE;
 
-    /** Whether this writes uv's {@code override-dependencies}, which pip has no equivalent of. */
+    /** Whether this writes uv's {@code override-dependencies}, which no other resolver here has. */
     public boolean isOverride() {
         return this == OVERRIDE || this == RANGE_OVERRIDE || this == COMPATIBLE_OVERRIDE;
     }
@@ -54,7 +57,7 @@ public enum ConstraintStrategy {
         };
     }
 
-    /** What a consumer project declares, in the form both resolvers can be handed. */
+    /** What a consumer project declares, in the form every resolver can be handed. */
     public record Requirements(String dependency, @Nullable String constraint, @Nullable String override) {
 
         public static Requirements of(String dependency) {

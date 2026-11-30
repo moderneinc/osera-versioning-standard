@@ -35,6 +35,25 @@ public enum IndexLayout {
         };
     }
 
+    /** The same layout as {@code [[tool.poetry.source]]} entries, all {@code primary}, which Poetry searches together. */
+    public String poetrySources(PythonVersioning versioning) {
+        return switch (this) {
+            case MERGED -> source("merged", versioning.patchIndex().mergedUrl());
+            case PATCH_EXTRA -> source("mirror", versioning.mirror().url()) + source("patch", versioning.patchIndex().url());
+            case PATCH_PRIMARY -> source("patch", versioning.patchIndex().url()) + source("mirror", versioning.mirror().url());
+        };
+    }
+
+    private static String source(String name, String url) {
+        //language=TOML
+        return """
+          [[tool.poetry.source]]
+          name = "%s"
+          url = "%s"
+          priority = "primary"
+          """.formatted(name, url);
+    }
+
     private static String index(String name, String url, boolean primary) {
         //language=TOML
         return """

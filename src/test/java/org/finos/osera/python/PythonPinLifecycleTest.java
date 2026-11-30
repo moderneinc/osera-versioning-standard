@@ -45,7 +45,7 @@ public record PythonPinLifecycleTest(PythonVersioning versioning) {
         return Arrays.stream(Later.values()).flatMap(later ->
           Arrays.stream(Resolver.values()).flatMap(resolver ->
             Stream.of(CONSTRAINTS, RANGE_CONSTRAINTS, COMPATIBLE_CONSTRAINTS, OVERRIDE, RANGE_OVERRIDE, COMPATIBLE_OVERRIDE)
-              .filter(strategy -> resolver == Resolver.UV || !strategy.isOverride())
+              .filter(resolver::accepts)
               .map(strategy -> Arguments.of(later, resolver, strategy))));
     }
 

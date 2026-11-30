@@ -38,7 +38,7 @@ public record PythonConstraintTest(PythonVersioning versioning) {
           Arrays.stream(Resolver.values()).flatMap(resolver ->
             Arrays.stream(IndexLayout.values()).flatMap(layout ->
               Arrays.stream(ConstraintStrategy.values())
-                .filter(strategy -> resolver == Resolver.UV || !strategy.isOverride())
+                .filter(resolver::accepts)
                 .map(strategy -> Arguments.of(start, resolver, layout, strategy)))));
     }
 

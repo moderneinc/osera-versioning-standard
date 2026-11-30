@@ -13,8 +13,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.finos.osera.python.IndexLayout.MERGED;
 
 /**
- * How old a version has to be before a resolver will take it, with uv's {@code --exclude-newer} and
- * pip's {@code --uploaded-prior-to} set one day back.
+ * How old a version has to be before a resolver will take it, with uv's {@code --exclude-newer},
+ * the {@code --uploaded-prior-to} of pip and pip-compile, and Poetry's {@code solver.min-release-age}
+ * set one day back.
  */
 public record PythonPublishAgeTest(PythonVersioning versioning) {
 

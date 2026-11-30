@@ -27,7 +27,7 @@ public record PythonTransitiveTest(PythonVersioning versioning) {
         return Stream.of("==1.4.1", "~=1.4.1", "===1.4.1").flatMap(parentPin ->
           Arrays.stream(Resolver.values()).flatMap(resolver ->
             Stream.of(UNCHANGED, CONSTRAINTS, OVERRIDE, RANGE_CONSTRAINTS, RANGE_OVERRIDE, COMPATIBLE_CONSTRAINTS, COMPATIBLE_OVERRIDE)
-              .filter(strategy -> resolver == Resolver.UV || !strategy.isOverride())
+              .filter(resolver::accepts)
               .map(strategy -> Arguments.of(parentPin, resolver, strategy))));
     }
 

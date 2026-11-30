@@ -7,22 +7,36 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
- * Which Python resolvers this machine can run. {@code installPythonTools} puts the pinned pip and
- * uv in a venv under {@code build/python} and names them by system property; a resolver that is
- * absent, or another version, is a cell with no answer, so scenarios skip.
+ * Which Python resolvers this machine can run. {@code installPythonTools} puts the pinned pip, uv,
+ * pip-compile and Poetry in venvs under {@code build/python} and names them by system property; a
+ * resolver that is absent, or another version, is a cell with no answer, so scenarios skip.
  */
 public final class PythonTools {
 
     public enum Resolver {
         PIP("osera.python.pip"),
-        UV("osera.python.uv");
+        UV("osera.python.uv"),
+        PIP_COMPILE("osera.python.pip-compile"),
+        POETRY("osera.python.poetry");
 
         private final String property;
 
         Resolver(String property) {
             this.property = property;
+        }
+
+        /** Whether this resolver has somewhere to write {@code strategy}: only uv has overrides. */
+        public boolean accepts(ConstraintStrategy strategy) {
+            return this == UV || !strategy.isOverride();
+        }
+
+        /** Whether it writes a lock file that a later run starts from. */
+        public boolean locks() {
+            return this != PIP;
         }
 
         /** The version the build installs, which a resolver found on this machine has to report. */
@@ -60,9 +74,9 @@ public final class PythonTools {
             if (!process.waitFor(60, TimeUnit.SECONDS) || process.exitValue() != 0) {
                 return "";
             }
-            // "pip 26.3 from …" and "uv 0.13.9 (6b2d39dcc …)": the version is the second word.
-            String[] words = output.split("\\s+");
-            return words.length > 1 ? words[1] : "";
+            // "pip 26.3 from …", "uv 0.13.9 (…)", "pip-compile, version 7.7.0", "Poetry (version 2.5.2)".
+            Matcher version = Pattern.compile("\\d+(?:\\.\\d+)+").matcher(output);
+            return version.find() ? version.group() : "";
         } catch (IOException e) {
             return "";
         } catch (InterruptedException e) {

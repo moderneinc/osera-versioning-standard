@@ -142,7 +142,11 @@ val python = tool("python", "python3")
 
 val pipVersion = "26.3"
 val uvVersion = "0.13.9"
+val pipToolsVersion = "7.7.0"
+val poetryVersion = "2.5.2"
 val pythonVenv = layout.buildDirectory.dir("python/venv")
+// A venv of its own, so that Poetry's dependencies cannot move the pinned pip the pip cells run.
+val poetryVenv = layout.buildDirectory.dir("python/poetry")
 
 fun exitsZero(vararg command: String): Boolean = runCatching {
     ProcessBuilder(*command)
@@ -154,16 +158,21 @@ fun exitsZero(vararg command: String): Boolean = runCatching {
 fun pythonIsUsable(path: String) = exitsZero(path, "-c", "import sys; sys.exit(0 if sys.version_info >= (3, 10) else 1)")
 
 val installPythonTools = tasks.register<Exec>("installPythonTools") {
-    description = "Installs the pip and uv the Python cells resolve with, into a venv of their own"
+    description = "Installs the pip, uv, pip-compile and Poetry the Python cells resolve with, into venvs of their own"
     onlyIf { python.isPresent && pythonIsUsable(python.get()) }
     inputs.property("pip", pipVersion)
     inputs.property("uv", uvVersion)
+    inputs.property("pipTools", pipToolsVersion)
+    inputs.property("poetry", poetryVersion)
     outputs.dir(pythonVenv)
+    outputs.dir(poetryVenv)
     val venv = pythonVenv.get().asFile.absolutePath
+    val poetry = poetryVenv.get().asFile.absolutePath
     commandLine(
         "/bin/sh", "-c",
-        "\"$1\" -m venv --clear \"$2\" && \"$2/bin/python\" -m pip install --quiet --disable-pip-version-check pip==$3 uv==$4",
-        "sh", python.getOrElse("python3"), venv, pipVersion, uvVersion
+        "\"$1\" -m venv --clear \"$2\" && \"$2/bin/python\" -m pip install --quiet --disable-pip-version-check pip==$3 uv==$4 pip-tools==$5" +
+            " && \"$1\" -m venv --clear \"$6\" && \"$6/bin/python\" -m pip install --quiet --disable-pip-version-check poetry==$7",
+        "sh", python.getOrElse("python3"), venv, pipVersion, uvVersion, pipToolsVersion, poetry, poetryVersion
     )
 }
 
@@ -226,10 +235,14 @@ tasks.withType<Test>().configureEach {
         if (pythonUsable.get()) {
             systemProperty("osera.python.pip", venv.resolve("bin/pip").absolutePath)
             systemProperty("osera.python.uv", venv.resolve("bin/uv").absolutePath)
+            systemProperty("osera.python.pip-compile", venv.resolve("bin/pip-compile").absolutePath)
+            systemProperty("osera.python.poetry", poetryVenv.get().asFile.resolve("bin/poetry").absolutePath)
         }
     }
     systemProperty("osera.python.pip.version", pipVersion)
     systemProperty("osera.python.uv.version", uvVersion)
+    systemProperty("osera.python.pip-compile.version", pipToolsVersion)
+    systemProperty("osera.python.poetry.version", poetryVersion)
     systemProperty("osera.renovate", renovateHome.get().asFile.absolutePath)
     systemProperty("osera.dependabot", dependabotGems.get().asFile.absolutePath)
     // What each external tool decided, in its own words, next to the report that summarises it.
