@@ -158,11 +158,11 @@ same breath rather than leave it to be discovered.
 The local label puts the producer token where the npm scheme does, ahead of anything that counts, so
 the answer is npm's. Zenith publishes a backpatch of the same `1.4.1` to the same index:
 
-| a consumer whose requirement says | pip | uv |
-|---|---|---|
-| `==` our backpatch, Zenith's also published | ours | ours |
-| `~=1.4.1`, one backpatch from each | Zenith's | Zenith's |
-| `~=1.4.1`, five of ours against one of Zenith's | Zenith's | Zenith's |
+| a consumer whose requirement says | pip | uv | pip-compile | Poetry |
+|---|---|---|---|---|
+| `==` our backpatch, Zenith's also published | ours | ours | ours | ours |
+| `~=1.4.1`, one backpatch from each | Zenith's | Zenith's | Zenith's | Zenith's |
+| `~=1.4.1`, five of ours against one of Zenith's | Zenith's | Zenith's | Zenith's | Zenith's |
 
 Only the exact pin holds. PEP 440 compares a local label segment by segment, words as strings and
 numbers as numbers, so `zenith` beats `osera` at the first character and the count behind it is
@@ -174,8 +174,8 @@ never read:
 | ties break on the producer's name | yes | yes | yes |
 
 The post-release spelling does not keep the count out, because `.postN` is compared before the
-label: in the same rows five of ours beat one of Zenith's under both resolvers, and with one each
-the tie broke on the name.
+label: in the same rows five of ours beat one of Zenith's under all four resolvers, and with one
+each the tie broke on the name.
 
 ### No range can hold a consumer to a producer
 

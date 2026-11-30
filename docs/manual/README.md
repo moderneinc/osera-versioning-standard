@@ -12,16 +12,17 @@ This book is the evidence behind those choices, which is to say what the toolcha
 with each candidate rather than what their comparators are documented to do.
 
 Every cell in every table came out of `./gradlew tck` in this repository. It drives the real
-implementations: Maven's resolver, a real Gradle 9.8.0 build through the tooling API, npm 11.4,
-pnpm 9.15, Yarn Berry 4.18 and Yarn Classic 1.22, OpenRewrite's dependency recipes, Renovate
-41.173.1 in its own Node process, Dependabot 0.394.0 in its own Ruby process, and pip 26.3 and uv
-0.13.9. They run against a mock Maven 2 repository serving HTTPS alongside real Maven Central, a
-mock npm registry that holds a producer's versions and proxies everything else to npmjs, and two
-mock Python package indexes, a mirror and a patch index, holding only synthetic packages. Where a
-question is about which version a resolver picks, the answer is read back out of a real build, a
-real install, pip's dry-run install report, or the lockfile uv writes, rather than inferred. There
-are two exceptions: the CARE comparison in chapter 4, which chapter 4 says is reasoning, and
-Dependabot on Python, whose cells read "not run" for a reason chapter 3 gives.
+implementations: Maven's resolver, a real Gradle 9.8.0 build through the tooling API, npm 11.4, pnpm
+9.15, Yarn Berry 4.18 and Yarn Classic 1.22, OpenRewrite's dependency recipes, Renovate 41.173.1 in
+its own Node process, Dependabot 0.394.0 in its own Ruby process, and pip 26.3, uv 0.13.9,
+pip-compile from pip-tools 7.7.0 and Poetry 2.5.2. They run against a mock Maven 2 repository
+serving HTTPS alongside real Maven Central, a mock npm registry that holds a producer's versions and
+proxies everything else to npmjs, and two mock Python package indexes, a mirror and a patch index,
+holding only synthetic packages. Where a question is about which version a resolver picks, the
+answer is read back out of a real build, a real install, pip's dry-run install report, or the
+lockfile uv, pip-compile or Poetry writes, rather than inferred. There are two exceptions: the CARE
+comparison in chapter 4, which chapter 4 says is reasoning, and Dependabot on Python, whose cells
+read "not run" for a reason chapter 3 gives.
 
 ## Contents
 
@@ -37,8 +38,9 @@ backpatch. Maven takes every one, Gradle takes them on numeric version lines and
 of fifteen declared ranges never reach the backpatch, which is why a remediator is mandatory there
 and which constraint it should write.
 Then Python, where most declarations that hold a consumer on the line reach the backpatch unaided if
-it is served from the index they already use. A uv override, or on pip a constraint, covers the
-rest, and a locked project stays where it is until something re-resolves it.
+it is served from the index they already use. A uv override covers the rest; without one, a
+constraint covers all of it except a parent's `===` pin under pip and pip-compile. A locked project
+stays where it is until something re-resolves it.
 
 3. [What Remediation Tools Do](03-remediation-tools.md)
 &nbsp;&nbsp;&nbsp;&nbsp;Thirty-three ways a JVM build can arrive at a version, thirteen of them
@@ -65,9 +67,10 @@ apart.
 On the JVM this is a tool ranking it below the release it patches; on npm nothing ranks it wrongly,
 and the refusal is categorical instead, because a range does not consider a prerelease at all
 unless it names one.
-On Python it is a plain `==1.4.1` refusing the post-release spelling chapter 1 rejects, and an
+On Python it is a plain `==1.4.1` refusing the post-release spelling chapter 1 rejects, an
 exclusive `>1.4.1` refusing either spelling, since PEP 440 does not let it match a post-release or
-local version of the release it names.
+local version of the release it names, and a pin that already names a local label, `==1.4.1+cpu`,
+refusing ours, since PEP 440 compares that label as a string.
 
 **The deployment.** The tool would take the backpatch and cannot see it, because of where it is
 served from. This is uv with the patch index as the primary index rather than merged into the
@@ -75,9 +78,9 @@ mirror, in chapter 2; as an extra index, uv sees the backpatch and misses the ma
 instead.
 
 **The lockfile.** The declaration admits the backpatch and the lockfile still holds the vulnerable
-version, because a lock is not re-resolved when a new version appears. This is uv in chapter 2, and
-most of the Python reds in chapter 3, where a tool left the declaration right and the lock where it
-was.
+version, because a lock is not re-resolved when a new version appears. This is uv and Poetry in
+chapter 2, a hash-checked install from a pip-compile lockfile written before the backpatch, and most
+of the Python reds in chapter 3, where a tool left the declaration right and the lock where it was.
 
 **The build tool.** A feature nobody has implemented makes the cell red whatever the version is
 called, which is most of Renovate's column in chapter 3, all four npm columns on a transitive

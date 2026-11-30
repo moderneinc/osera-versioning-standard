@@ -384,8 +384,9 @@ image.
 
 The tools against a patch index not merged with the mirror. Renovate's `update-lockfile`, the
 `vulnerabilityAlerts` path the npm section describes, which by its uv manager's source runs `uv lock
---upgrade-package` and so might move the range rows, and its `lockFileMaintenance`. pip projects, a
-`requirements.txt` under Renovate's pip managers or OpenRewrite's recipes, since every row here is a
-uv project. Projects that already have a `constraint-dependencies` array, which
-`UpgradeTransitiveDependencyVersion` would have something to add to. A recipe that writes `~=1.4.1`
-as a uv override, which is chapter 2's recommendation and which none of the recipes run here does.
+--upgrade-package` and so might move the range rows, and its `lockFileMaintenance`. pip, pip-compile
+and Poetry projects, a `requirements.txt` or a `poetry.lock` under Renovate's managers or
+OpenRewrite's recipes, since every row here is a uv project. Projects that already have a
+`constraint-dependencies` array, which `UpgradeTransitiveDependencyVersion` would have something to
+add to. A recipe that writes `~=1.4.1` as a uv override, which is chapter 2's recommendation and
+which none of the recipes run here does.

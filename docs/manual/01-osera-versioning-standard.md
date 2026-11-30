@@ -155,6 +155,23 @@ downstream projects, which is what a producer of backpatches is. The same sectio
 Package Index "MUST NOT allow the use of local version identifiers", so a backpatch can only be
 served from an index the consumer configures, and chapter 2 turns that into a requirement.
 
+A release that already has an epoch, a post-release or a local label of its own takes ours after
+everything it has: `1!1.4.1+osera.1`, `1.4.1.post1+osera.1`, `1.4.1+cpu.osera.1`. pip, uv,
+pip-compile and Poetry all order each above the release it patches and below the maintainer's next
+(`1!1.4.2`, `1.4.1.post2`, `1.4.2+cpu`), and a compatible-release range takes each and hands over
+when the next ships. A plain pin is where the baselines differ:
+
+| a consumer pins | all four resolve |
+|---|---|
+| `==1!1.4.1` | `1!1.4.1+osera.1` |
+| `==1.4.1.post1` | `1.4.1.post1+osera.1` |
+| `==1.4.1+cpu` | `1.4.1+cpu` |
+
+PEP 440 ignores a candidate's local label only when the pin has none. A pin that names one, as a
+consumer of PyTorch's `+cpu` builds writes, compares the label "using a strict string equality
+comparison", so it never reaches ours, and that consumer needs its pin rewritten, as an npm consumer
+does.
+
 Most declarations that keep a consumer on `1.4.x` reach the backpatch with nothing rewritten.
 Chapter 2 measures what it takes to reach the rest, and finds two more requirements: where the
 backpatch is served from, and re-resolving the lockfile.
@@ -175,20 +192,29 @@ On one index serving the backpatch and the maintainer's releases:
 | `==1.4.1` | the backpatch | `1.4.1` |
 | `==1.4.1`, through a parent package | the backpatch | `1.4.1` |
 
-pip and uv agree on both rows. A consumer's own pin can be rewritten to name the post-release
-exactly, but a parent's cannot, so the post-release then needs one of uv's overrides and has no way
-past the parent under pip at all. The same rule lets a tool that writes `==1.4.1` move a consumer
-backwards: OpenRewrite, told to write it, moved a project already on our first post-release
-backpatch back to `1.4.1`.
+pip, uv, pip-compile and Poetry agree on both rows. A consumer's own pin can be rewritten to name
+the post-release exactly, but a parent's cannot, so the post-release then needs one of uv's
+overrides and has no way past the parent under the other three at all. The same rule lets a tool
+that writes `==1.4.1` move a consumer backwards: OpenRewrite, told to write it, moved a project
+already on our first post-release backpatch back to `1.4.1`. We read the same rule as deciding a
+plain re-lock under pip-compile, which moved a project locked on `1.4.1` to our backpatch and left
+it on `1.4.1` under the post-release. The same pin, in a `requirements.txt` pip-compile wrote before
+the backpatch, installs our backpatch and leaves a post-release install on `1.4.1`.
 
-The post-release does better in three places. The range a remediator writes for it, `~=1.4.1.post1`,
+On the releases that are not a plain `X.Y.Z`, a plain pin to `1!1.4.1` misses `1!1.4.1.post1+osera`
+where it reaches ours, and one to `1.4.1+cpu` misses `1.4.1.post1+cpu.osera` as it misses ours. The
+post-release spelling has no form at all for a release that already has a post-release, because PEP
+440 allows one and the spelling spends it.
+
+The post-release does better in four places. The range a remediator writes for it, `~=1.4.1.post1`,
 excludes `1.4.1`, so where the backpatch cannot be seen the build fails instead of quietly
 installing the vulnerable version; chapter 2's answer is to make sure it can be seen. For the same
 reason OpenRewrite, told to write that range into a locked project's declaration, moves the lock to
-the backpatch, where under ours the lock stays on `1.4.1`. And configured Renovate moves a
-`==1.4.1` pin to it, where under ours it does nothing, because `==1.4.1` already admits our
-backpatch and Renovate takes that as the version the project is on. We think none of the three
-outweighs reaching a plain pin.
+the backpatch, where under ours the lock stays on `1.4.1`. Poetry does the same, given any of the
+three forms chapter 2 writes as a direct dependency of a locked project, where under ours only the
+exact one moves it. And configured Renovate moves a `==1.4.1` pin to it, where under ours it does
+nothing, because `==1.4.1` already admits our backpatch and Renovate takes that as the version the
+project is on. We think none of the four outweighs reaching a plain pin.
 
 It also has a cost of its own: it orders rival producers by how many backpatches each has published,
 which chapter 4 is about keeping out of the comparison.
@@ -216,10 +242,12 @@ three remediation tools, and a mock npm registry that holds a producer's version
 everything else to npmjs. Where a question is about which version a manager picks, the answer comes
 from a real install into a throwaway project and is read back out of `node_modules`.
 
-On Python it is pip 26.3 and uv 0.13.9, OpenRewrite and Renovate, against two mock package indexes
-serving the standard simple API: a mirror that holds the maintainer's releases and a patch index
-that holds a producer's. pip's answer is read from the report of a dry-run install and uv's from the
-`uv.lock` it writes. Dependabot is the one tool not driven there, for a reason chapter 3 gives.
+On Python it is pip 26.3, uv 0.13.9, pip-compile from pip-tools 7.7.0 and Poetry 2.5.2, OpenRewrite
+and Renovate, against two mock package indexes serving the standard simple API: a mirror that holds
+the maintainer's releases and a patch index that holds a producer's. pip's answer is read from the
+report of a dry-run install, and the others' from the lockfile each writes: `uv.lock`,
+`requirements.txt` and `poetry.lock`. Dependabot is the one tool not driven there, for a reason
+chapter 3 gives.
 
 [care]: https://central.sonatype.org/policies/care-policy/#10-care-versioning
 [pep440]: https://packaging.python.org/en/latest/specifications/version-specifiers/
