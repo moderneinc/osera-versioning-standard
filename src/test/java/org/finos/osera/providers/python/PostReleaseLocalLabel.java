@@ -13,6 +13,7 @@ import org.junit.platform.suite.api.Suite;
  * 1.4.2                the maintainer's own patch, which supersedes both
  * </pre>
  * The post-release outranks any local label on {@code 1.4.1}, and {@code ==1.4.1} does not match it.
+ * A release that already carries a local label keeps it before ours: {@code 1.4.1.post1+cpu.osera}.
  */
 @Suite
 @SelectPackages("org.finos.osera.python")
@@ -20,12 +21,20 @@ public final class PostReleaseLocalLabel extends PythonVersioning {
 
     @Override
     protected String version(String base, String producer, int patchSequence) {
-        return "%s.post%d+%s".formatted(base, patchSequence, producer);
+        int local = base.indexOf('+');
+        return local < 0 ? "%s.post%d+%s".formatted(base, patchSequence, producer) :
+          "%s.post%d+%s.%s".formatted(base.substring(0, local), patchSequence, base.substring(local + 1), producer);
+    }
+
+    /** Not a release that already has a post-release: PEP 440 allows one, and the scheme spends it. */
+    @Override
+    public boolean spells(String base) {
+        return !base.contains(".post");
     }
 
     @Override
     public String backpatchPattern() {
-        return "\\.post\\d+\\+" + OSERA + "$";
+        return "\\.post\\d+\\+(?:[a-z0-9]+\\.)*" + OSERA + "$";
     }
 
     /** Starts at {@code .post1}: PEP 440's {@code >1.4.1} excludes post-releases of {@code 1.4.1}. */

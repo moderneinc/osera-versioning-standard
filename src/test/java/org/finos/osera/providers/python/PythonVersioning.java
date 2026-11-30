@@ -48,6 +48,9 @@ public sealed abstract class PythonVersioning permits LocalLabel, PostReleaseLoc
      * @return the version it was published at
      */
     public final String publish(String name, String base, String producer, int patchSequence) {
+        if (!spells(base)) {
+            throw new IllegalArgumentException(this + " has no spelling for a backpatch of " + base);
+        }
         String patched = version(base, producer, patchSequence);
         patchIndex.publish(name, patched, List.of());
         return patched;
@@ -74,6 +77,11 @@ public sealed abstract class PythonVersioning permits LocalLabel, PostReleaseLoc
     /** Whether a version is one this producer published, as opposed to the maintainer's own. */
     public final boolean isBackpatch(String version) {
         return version.matches(".*" + backpatchPattern());
+    }
+
+    /** Whether the scheme has a spelling for a backpatch of {@code base}. */
+    public boolean spells(String base) {
+        return true;
     }
 
     /** A regular expression matching this producer's versions, for a tool that takes one. */

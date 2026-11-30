@@ -29,7 +29,15 @@ class Pep440OrderTest {
       "1.4.2a1,            1.4.2b1",
       "1.4.2b1,            1.4.2rc1",
       "1.4.2rc1,           1.4.2rc2",
-      "1.4.2rc2,           1.4.2"
+      "1.4.2rc2,           1.4.2",
+      "1.9.0,              1!1.4.1",
+      "1!1.4.1,            1!1.4.1+osera.1",
+      "1!1.4.1+osera.1,    1!1.4.2",
+      "1.4.1+cpu,          1.4.1+cpu.osera.1",
+      "1.4.1+cpu.osera.1,  1.4.2+cpu",
+      "1.4.1.post1+osera.1, 1.4.1.post2",
+      "1.4.1+cpu.osera.1,  1.4.1.post1+cpu.osera",
+      "1.4.1.post1+cpu.osera, 1.4.2+cpu"
     })
     void ordersAsPep440Does(String lower, String higher) {
         assertThat(Pep440Order.INSTANCE.compare(lower, higher)).isNegative();
