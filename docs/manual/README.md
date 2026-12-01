@@ -37,10 +37,9 @@ backpatch. Maven takes every one, Gradle takes them on numeric version lines and
 `.Final`-style ones, and one rule in its comparator accounts for all of it. Then npm, where twelve
 of fifteen declared ranges never reach the backpatch, which is why a remediator is mandatory there
 and which constraint it should write.
-Then Python, where most declarations that hold a consumer on the line reach the backpatch unaided if
-it is served from the index they already use. A uv override covers the rest; without one, a
-constraint covers all of it except a parent's `===` pin under pip and pip-compile. A locked project
-stays where it is until something re-resolves it.
+Then Python, where most declarations reach the backpatch unaided if it is served from the index the
+consumer already uses, a uv override covers the rest, and a locked project stays put until something
+re-resolves it.
 
 3. [What Remediation Tools Do](03-remediation-tools.md)
 &nbsp;&nbsp;&nbsp;&nbsp;Thirty-three ways a JVM build can arrive at a version, thirteen of them

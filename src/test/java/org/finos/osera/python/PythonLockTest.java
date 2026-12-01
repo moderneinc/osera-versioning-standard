@@ -77,7 +77,6 @@ public record PythonLockTest(PythonVersioning versioning) {
             .map(strategy -> Arguments.of(tool, strategy)));
     }
 
-    /** Each way of writing the remediation, added to a project that was already locked before the backpatch. */
     @ParameterizedTest(name = "{displayName}, {0}, {1}")
     @MethodSource("writtenStrategies")
     void writtenOnLockedProject(Resolver tool, ConstraintStrategy strategy) {
@@ -135,7 +134,6 @@ public record PythonLockTest(PythonVersioning versioning) {
         }
     }
 
-    /** An install from a lock written before the backpatch, without locking again. */
     @Test
     void installFromStaleLock() {
         String pkg = versioning.freshPackage();

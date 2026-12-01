@@ -85,7 +85,7 @@ public record PythonTest(PythonVersioning versioning) {
     }
 
     private Map<String, String> lockedProject(String dependency, String pkg) {
-        try (PythonProject project = PythonProject.uv(versioning, MERGED, dependency)) {
+        try (PythonProject project = PythonProject.locking(PythonTools.Resolver.UV, versioning, MERGED, dependency)) {
             project.lock(pkg);
             return Map.of("pyproject.toml", project.read("pyproject.toml"), "uv.lock", project.read("uv.lock"));
         }

@@ -19,7 +19,6 @@ public sealed interface PythonRemediator permits OpenRewritePython, RenovatePyth
      */
     Recipe asRecipe(PythonVersioning versioning, String name, String base, ConstraintStrategy strategy);
 
-    /** The constraint strategies this column can be told to use. */
     Set<ConstraintStrategy> strategies();
 
     /** A toolchain nobody installed is a cell with no answer, which is not a refusal. */
@@ -33,7 +32,6 @@ public sealed interface PythonRemediator permits OpenRewritePython, RenovatePyth
         return remediator.asRecipe(versioning, name, base, strategy);
     }
 
-    /** Every column against every strategy it can express. */
     static Stream<Arguments> withStrategies() {
         return all().flatMap(remediator -> remediator.strategies().stream().sorted()
           .map(strategy -> Arguments.of(remediator, strategy)));

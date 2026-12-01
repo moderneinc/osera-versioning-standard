@@ -30,7 +30,6 @@ public sealed abstract class PythonVersioning permits LocalLabel, PostReleaseLoc
         return "acme-logger-" + packages.incrementAndGet();
     }
 
-    /** Publishes upstream releases to the mirror, so a scenario can say what the maintainer has shipped. */
     public final void publishUpstream(String name, String... releases) {
         for (String release : releases) {
             mirror.publish(name, release, List.of());
@@ -79,7 +78,6 @@ public sealed abstract class PythonVersioning permits LocalLabel, PostReleaseLoc
         return version.matches(".*" + backpatchPattern());
     }
 
-    /** Whether the scheme has a spelling for a backpatch of {@code base}. */
     public boolean spells(String base) {
         return true;
     }

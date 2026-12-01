@@ -73,10 +73,6 @@ public final class PythonProject implements AutoCloseable {
         return locking;
     }
 
-    public static PythonProject uv(PythonVersioning versioning, IndexLayout layout, String dependency) {
-        return locking(Resolver.UV, versioning, layout, dependency);
-    }
-
     /** A uv project made of exactly these files, such as a remediated {@code pyproject.toml} and {@code uv.lock}. */
     public static PythonProject uv(Map<String, String> files) {
         assumeUsable(Resolver.UV);

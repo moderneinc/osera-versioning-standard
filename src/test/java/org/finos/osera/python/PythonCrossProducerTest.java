@@ -49,7 +49,6 @@ public record PythonCrossProducerTest(PythonVersioning versioning) {
           .isEqualTo(rival);
     }
 
-    /** With nobody naming a producer, whose backpatch does a consumer actually install? */
     @ParameterizedTest(name = "{displayName}, {0}")
     @EnumSource(Resolver.class)
     void nobodyNamesAProducer(Resolver resolver) {

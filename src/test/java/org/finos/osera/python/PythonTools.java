@@ -34,7 +34,6 @@ public final class PythonTools {
             return this == UV || !strategy.isOverride();
         }
 
-        /** Whether it writes a lock file that a later run starts from. */
         public boolean locks() {
             return this != PIP;
         }
