@@ -3,6 +3,7 @@ package org.finos.osera.python;
 import org.finos.osera.fixers.python.EachPythonRemediator;
 import org.finos.osera.fixers.python.PythonRemediator;
 import org.finos.osera.providers.python.PythonVersioning;
+import org.finos.osera.python.PythonTools.Resolver;
 import org.junit.jupiter.api.Test;
 import org.openrewrite.python.UpgradeDependencyVersion;
 
@@ -85,7 +86,7 @@ public record PythonTest(PythonVersioning versioning) {
     }
 
     private Map<String, String> lockedProject(String dependency, String pkg) {
-        try (PythonProject project = PythonProject.locking(PythonTools.Resolver.UV, versioning, MERGED, dependency)) {
+        try (PythonProject project = PythonProject.locking(Resolver.UV, versioning, MERGED, dependency)) {
             project.lock(pkg);
             return Map.of("pyproject.toml", project.read("pyproject.toml"), "uv.lock", project.read("uv.lock"));
         }

@@ -353,7 +353,7 @@ the lockfile move a locked consumer needs. In the last row the recipe runs after
 backpatch ships and pins that one. A pin written for the first admits nothing else, so, as chapter
 2's exact pin shows, it would stay on the first after our second backpatch and after the
 maintainer's `1.4.2`. Told to write `~=1.4.1`, OpenRewrite rewrites a direct declaration and
-leaves the lock where it was. No tool writes it as an override, none picks it without being told, and
+leaves the lock where it was. No tool writes it as an override, none picks it unprompted, and
 nothing reaches the transitive row, where on npm OpenRewrite at least wrote the override before
 breaking the lockfile.
 

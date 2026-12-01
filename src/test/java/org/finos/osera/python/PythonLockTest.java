@@ -134,6 +134,7 @@ public record PythonLockTest(PythonVersioning versioning) {
         }
     }
 
+    /** An install from a lock written before the backpatch, without locking again. */
     @Test
     void installFromStaleLock() {
         String pkg = versioning.freshPackage();
