@@ -3,8 +3,10 @@ package org.finos.osera.python;
 import org.jspecify.annotations.Nullable;
 
 import java.io.IOException;
+import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 import java.util.regex.Matcher;
@@ -59,11 +61,18 @@ public final class PythonTools {
         return VERSIONS.computeIfAbsent(resolver, PythonTools::probeVersion).equals(resolver.version());
     }
 
+    /** The {@code minor} of the {@code 3.minor} every resolver here runs on, and so resolves and installs for. */
+    public static int pythonMinor() {
+        String python = Path.of(Objects.requireNonNull(command(Resolver.PIP), "no usable Python")).resolveSibling("python").toString();
+        return Integer.parseInt(reportedVersion(python).split("\\.")[1]);
+    }
+
     private static String probeVersion(Resolver resolver) {
         String command = command(resolver);
-        if (command == null) {
-            return "";
-        }
+        return command == null ? "" : reportedVersion(command);
+    }
+
+    private static String reportedVersion(String command) {
         try {
             Process process = new ProcessBuilder(List.of(command, "--version"))
               .redirectErrorStream(true)
@@ -73,7 +82,7 @@ public final class PythonTools {
             if (!process.waitFor(60, TimeUnit.SECONDS) || process.exitValue() != 0) {
                 return "";
             }
-            // "pip 26.3 from …", "uv 0.13.9 (…)", "pip-compile, version 7.7.0", "Poetry (version 2.5.2)".
+            // "pip 26.3 from …", "uv 0.13.9 (…)", "pip-compile, version 7.7.0", "Poetry (version 2.5.2)", "Python 3.14.7".
             Matcher version = Pattern.compile("\\d+(?:\\.\\d+)+").matcher(output);
             return version.find() ? version.group() : "";
         } catch (IOException e) {

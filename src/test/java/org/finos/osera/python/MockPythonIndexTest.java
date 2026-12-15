@@ -106,6 +106,20 @@ class MockPythonIndexTest {
     }
 
     @Test
+    void servesEveryFileOfAReleaseWithThePythonsItSupports() throws Exception {
+        MockPythonIndex index = new MockPythonIndex();
+        index.publish("acme-logger", Release.of("1.4.1").onPython(">=3.8,<4").withWheels("cp313-none-any", "cp314-none-any").withSourcePackage());
+
+        JsonNode files = JSON.readTree(get(index.url() + "acme-logger/", "application/vnd.pypi.simple.v1+json").body()).path("files");
+        String html = new String(get(index.url() + "acme-logger/", "text/html").body());
+
+        assertThat(files.findValuesAsText("filename"))
+          .containsExactly("acme_logger-1.4.1-cp313-none-any.whl", "acme_logger-1.4.1-cp314-none-any.whl", "acme_logger-1.4.1.tar.gz");
+        assertThat(files.findValuesAsText("requires-python")).containsExactly(">=3.8,<4", ">=3.8,<4", ">=3.8,<4");
+        assertThat(html).contains("data-requires-python=\"&gt;=3.8,&lt;4\"");
+    }
+
+    @Test
     void holdsNothingItWasNotGiven() throws Exception {
         assertThat(get(new MockPythonIndex().url() + "requests/", "text/html").statusCode()).isEqualTo(404);
     }

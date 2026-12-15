@@ -30,18 +30,21 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 public final class PythonProject implements AutoCloseable {
 
     private static final ObjectMapper JSON = new ObjectMapper();
+    private static final String ANY_SUPPORTED_PYTHON = ">=3.10";
     private static final Pattern REQUIREMENT = Pattern.compile("([A-Za-z0-9][A-Za-z0-9._-]*)(.*)");
 
     private final Path project;
     private final Resolver tool;
     private final @Nullable PythonVersioning versioning;
     private final @Nullable IndexLayout layout;
+    private final String requiresPython;
 
-    private PythonProject(Path project, Resolver tool, @Nullable PythonVersioning versioning, @Nullable IndexLayout layout) {
+    private PythonProject(Path project, Resolver tool, @Nullable PythonVersioning versioning, @Nullable IndexLayout layout, String requiresPython) {
         this.project = project;
         this.tool = tool;
         this.versioning = versioning;
         this.layout = layout;
+        this.requiresPython = requiresPython;
     }
 
     /**
@@ -66,9 +69,18 @@ public final class PythonProject implements AutoCloseable {
 
     /** A project {@code tool} locks, declaring {@code dependency}, kept until closed so it can be locked more than once. */
     public static PythonProject locking(Resolver tool, PythonVersioning versioning, IndexLayout layout, String dependency) {
+        return locking(tool, versioning, layout, dependency, ANY_SUPPORTED_PYTHON);
+    }
+
+    /**
+     * @param dependency     one requirement per line
+     * @param requiresPython the Pythons the project supports, which uv and Poetry lock for all at once; pip and
+     *                       pip-compile resolve for the Python they run on
+     */
+    public static PythonProject locking(Resolver tool, PythonVersioning versioning, IndexLayout layout, String dependency, String requiresPython) {
         assumeTrue(tool.locks(), tool + " writes no lock file");
         assumeUsable(tool);
-        PythonProject locking = unchecked(() -> new PythonProject(Files.createTempDirectory("osera-python"), tool, versioning, layout));
+        PythonProject locking = unchecked(() -> new PythonProject(Files.createTempDirectory("osera-python"), tool, versioning, layout, requiresPython));
         locking.require(Requirements.of(dependency));
         return locking;
     }
@@ -77,7 +89,7 @@ public final class PythonProject implements AutoCloseable {
     public static PythonProject uv(Map<String, String> files) {
         assumeUsable(Resolver.UV);
         return unchecked(() -> {
-            PythonProject uv = new PythonProject(Files.createTempDirectory("osera-python"), Resolver.UV, null, null);
+            PythonProject uv = new PythonProject(Files.createTempDirectory("osera-python"), Resolver.UV, null, null, ANY_SUPPORTED_PYTHON);
             for (Map.Entry<String, String> file : files.entrySet()) {
                 Files.writeString(uv.project.resolve(file.getKey()), file.getValue());
             }
@@ -110,38 +122,83 @@ public final class PythonProject implements AutoCloseable {
      * {@code poetry install} installs while the lock matches the project; pip-compile's is {@link #installFromLock}
      */
     public String locked(String name) {
-        String locked = findLocked(name);
-        if (locked == null) {
-            throw new IllegalStateException(lockFile() + " holds no " + name);
-        }
-        return locked;
+        return single(name, lockedVersions(name));
     }
 
-    private @Nullable String findLocked(String name) {
+    /** One version for the whole project: a lock split by environment holds several, and the first says nothing about the rest. */
+    private String single(String name, List<String> locked) {
+        if (locked.size() != 1) {
+            throw new IllegalStateException(lockFile() + " holds " + (locked.isEmpty() ? "no " + name : name + " more than once: " + locked));
+        }
+        return locked.getFirst();
+    }
+
+    /** Every version the lock file holds for {@code name}. */
+    public List<String> lockedVersions(String name) {
         String project = Pattern.quote(MockPythonIndex.normalize(name));
-        Matcher locked = switch (tool) {
-            case UV, POETRY -> Pattern.compile("name = \"" + project + "\"\nversion = \"([^\"]+)\"").matcher(read(lockFile()));
-            // pip-compile pins with === where a parent asked for ===.
-            case PIP_COMPILE -> Pattern.compile("(?mi)^" + project + "===?([^\\s\\\\]+)").matcher(read(lockFile()));
-            case PIP -> throw new IllegalStateException("pip writes no lock file");
-        };
-        return locked.find() ? locked.group(1) : null;
+        // pip-compile pins with === where a parent asked for ===.
+        Pattern entry = Pattern.compile(tool == Resolver.PIP_COMPILE ?
+          "(?mi)^" + project + "===?([^\\s\\\\;]+)" :
+          "(?m)^\\[\\[package]]\nname = \"" + project + "\"\nversion = \"([^\"]+)\"");
+        return entry.matcher(read(lockFile())).results().map(match -> match.group(1)).toList();
+    }
+
+    /** Locks, and returns every version held for {@code name}: none if the tool refused. */
+    public List<String> lockEvery(String name) {
+        return lock(name, null, false, false);
+    }
+
+    /** {@link #upgradePackage}, for a lock that may hold several versions of {@code name}. */
+    public List<String> upgradeEvery(String name) {
+        return lock(name, null, true, false);
+    }
+
+    /**
+     * Installs the lock as it stands into an environment of the Python this runs on: {@code uv sync --locked},
+     * {@code poetry install} or {@code pip install -r requirements.txt}.
+     *
+     * @return the version of {@code name} installed, or {@code "nothing"} if the lock names no file that Python can use
+     */
+    public String install(String name) {
+        if (tool == Resolver.PIP_COMPILE) {
+            return installFromLock(name, false);
+        }
+        return unchecked(() -> {
+            Outcome outcome = exec(tool == Resolver.UV ? uvCommand("sync", "--locked") : poetryCommand(List.of("install", "--no-cache"), null));
+            if (outcome.output().contains("doesn't have a source distribution or wheel for the current platform")
+                || outcome.output().contains("Unable to find installation candidates")) {
+                return "nothing";
+            }
+            if (outcome.exitCode() != 0) {
+                throw new IllegalStateException(tool + " install failed:\n" + outcome.output());
+            }
+            Outcome installed = exec(new ProcessBuilder(project.resolve(".venv/bin/python").toString(), "-I", "-c",
+              "import importlib.metadata, sys; print(importlib.metadata.version(sys.argv[1]))", name));
+            if (installed.exitCode() != 0) {
+                throw new IllegalStateException(tool + " installed no " + name + ":\n" + outcome.output());
+            }
+            return installed.output().trim();
+        });
     }
 
     /** Locks again, which keeps what an existing lock file holds wherever the tool still prefers it. */
     public String lock(String name) {
-        return lock(name, null, false, false);
+        return only(name, lock(name, null, false, false));
     }
 
     /** {@code uv lock --upgrade-package}, {@code pip-compile -P} or {@code poetry update --lock}, which let {@code name} move. */
     public String upgradePackage(String name) {
-        return lock(name, null, true, false);
+        return only(name, lock(name, null, true, false));
+    }
+
+    private String only(String name, List<String> locked) {
+        return locked.isEmpty() ? "nothing" : single(name, locked);
     }
 
     /** {@code pip-compile --generate-hashes}, which records the digest of every file it pins. */
     public String lockWithHashes(String name) {
         assumeTrue(tool == Resolver.PIP_COMPILE, tool + " is not measured for hashes");
-        return lock(name, null, false, true);
+        return only(name, lock(name, null, false, true));
     }
 
     /** What {@code pip install -r requirements.txt} installs from the lock pip-compile wrote, with {@code --require-hashes} if asked. */
@@ -154,7 +211,7 @@ public final class PythonProject implements AutoCloseable {
     /** @return whether the tool's own check accepts the lock file as up to date */
     public boolean lockCheck() {
         assumeTrue(tool != Resolver.PIP_COMPILE, "pip-compile has no check mode");
-        Outcome outcome = unchecked(() -> exec(tool == Resolver.UV ? uvCommand("--check") : poetryCommand(List.of("check", "--lock"), null)));
+        Outcome outcome = unchecked(() -> exec(tool == Resolver.UV ? uvCommand("lock", "--check") : poetryCommand(List.of("check", "--lock"), null)));
         if (outcome.exitCode() == 0) {
             return true;
         }
@@ -178,12 +235,12 @@ public final class PythonProject implements AutoCloseable {
                                   String name, Requirements requirements, @Nullable Instant uploadedBefore) {
         assumeUsable(resolver);
         return unchecked(() -> {
-            try (PythonProject consumer = new PythonProject(Files.createTempDirectory("osera-python"), resolver, versioning, layout)) {
+            try (PythonProject consumer = new PythonProject(Files.createTempDirectory("osera-python"), resolver, versioning, layout, ANY_SUPPORTED_PYTHON)) {
                 if (resolver == Resolver.PIP) {
                     return consumer.resolveWithPip(name, requirements, uploadedBefore);
                 }
                 consumer.require(requirements);
-                return consumer.lock(name, uploadedBefore, false, false);
+                return consumer.only(name, consumer.lock(name, uploadedBefore, false, false));
             }
         });
     }
@@ -223,7 +280,7 @@ public final class PythonProject implements AutoCloseable {
         throw new IllegalStateException("pip succeeded but its report installs no " + name);
     }
 
-    private String lock(String name, @Nullable Instant uploadedBefore, boolean upgrade, boolean hashes) {
+    private List<String> lock(String name, @Nullable Instant uploadedBefore, boolean upgrade, boolean hashes) {
         return unchecked(() -> {
             ProcessBuilder builder = switch (tool) {
                 case UV -> {
@@ -234,7 +291,7 @@ public final class PythonProject implements AutoCloseable {
                     if (upgrade) {
                         arguments.addAll(List.of("--upgrade-package", name));
                     }
-                    yield uvCommand(arguments.toArray(String[]::new));
+                    yield uvCommand("lock", arguments.toArray(String[]::new));
                 }
                 case PIP_COMPILE -> pipCompileCommand(name, uploadedBefore, upgrade, hashes);
                 case POETRY -> poetryCommand(upgrade ? List.of("update", "--lock", "--no-cache", name) : List.of("lock", "--no-cache"), uploadedBefore);
@@ -242,16 +299,16 @@ public final class PythonProject implements AutoCloseable {
             };
             String output = succeeded(builder, tool + " lock", name);
             if (output == null) {
-                return "nothing";
+                return List.of();
             }
-            String locked = findLocked(name);
-            if (locked != null) {
+            List<String> locked = lockedVersions(name);
+            if (!locked.isEmpty()) {
                 return locked;
             }
             // Poetry drops a parent's requirement it cannot parse, with this warning, and locks without it.
             if (tool == Resolver.POETRY && Pattern.compile("Invalid requirement \\(" + Pattern.quote(MockPythonIndex.normalize(name)) + "(?![\\w-])")
               .matcher(output).find()) {
-                return "nothing";
+                return List.of();
             }
             throw new IllegalStateException(lockFile() + " holds no " + name + ":\n" + output);
         });
@@ -291,7 +348,7 @@ public final class PythonProject implements AutoCloseable {
 
     // Poetry has no constraint file: a constraint becomes a direct dependency, joined to a declaration of the same package.
     private void writePoetryProject(PythonVersioning versioning, IndexLayout layout, Requirements requirements) throws IOException {
-        List<String> dependencies = new ArrayList<>(List.of(requirements.dependency()));
+        List<String> dependencies = new ArrayList<>(requirements.dependency().lines().toList());
         if (requirements.constraint() != null) {
             Matcher declared = REQUIREMENT.matcher(requirements.dependency());
             Matcher constraint = REQUIREMENT.matcher(requirements.constraint());
@@ -309,13 +366,13 @@ public final class PythonProject implements AutoCloseable {
           [project]
           name = "consumer"
           version = "1.0.0"
-          requires-python = ">=3.10"
+          requires-python = "%s"
           dependencies = [%s]
 
           [tool.poetry]
           package-mode = false
 
-          %s""".formatted(dependencies.stream().map(dependency -> '"' + dependency + '"').collect(Collectors.joining(", ")),
+          %s""".formatted(requiresPython, quoted(dependencies),
           layout.poetrySources(versioning));
         Files.writeString(project.resolve("pyproject.toml"), pyproject);
     }
@@ -351,7 +408,8 @@ public final class PythonProject implements AutoCloseable {
         command.addAll(arguments);
         ProcessBuilder builder = new ProcessBuilder(command);
         Map<String, String> env = builder.environment();
-        env.keySet().removeIf(key -> key.startsWith("POETRY_"));
+        env.keySet().removeIf(key -> key.startsWith("POETRY_") || key.equals("VIRTUAL_ENV"));
+        env.put("POETRY_VIRTUALENVS_IN_PROJECT", "true");
         env.put("POETRY_CONFIG_DIR", Files.createDirectories(project.resolve("poetry/config")).toString());
         env.put("POETRY_CACHE_DIR", Files.createDirectories(project.resolve("poetry/cache")).toString());
         env.put("POETRY_DATA_DIR", Files.createDirectories(project.resolve("poetry/data")).toString());
@@ -370,31 +428,35 @@ public final class PythonProject implements AutoCloseable {
           [project]
           name = "consumer"
           version = "1.0.0"
-          requires-python = ">=3.10"
-          dependencies = ["%s"]
+          requires-python = "%s"
+          dependencies = [%s]
 
           [tool.uv]
           package = false
           %s%s
-          %s""".formatted(requirements.dependency(),
+          %s""".formatted(requiresPython, quoted(requirements.dependency().lines().toList()),
           tableEntry("constraint-dependencies", requirements.constraint()),
           tableEntry("override-dependencies", requirements.override()), layout.uvIndexes(versioning));
         Files.writeString(project.resolve("pyproject.toml"), pyproject);
     }
 
-    private ProcessBuilder uvCommand(String... arguments) throws IOException {
+    private ProcessBuilder uvCommand(String subcommand, String... arguments) throws IOException {
         String uv = PythonTools.command(Resolver.UV);
-        List<String> command = new ArrayList<>(List.of(uv, "--no-cache", "lock",
+        List<String> command = new ArrayList<>(List.of(uv, "--no-cache", subcommand,
           "--python", Path.of(uv).resolveSibling("python").toString()));
         command.addAll(List.of(arguments));
         ProcessBuilder builder = new ProcessBuilder(command);
         Map<String, String> env = builder.environment();
-        env.keySet().removeIf(key -> key.startsWith("UV_"));
+        env.keySet().removeIf(key -> key.startsWith("UV_") || key.equals("VIRTUAL_ENV"));
         // Not --no-config, which would also skip this project's [[tool.uv.index]]; an empty config
         // home keeps the developer's own uv.toml out instead.
         env.put("XDG_CONFIG_HOME", Files.createDirectories(project.resolve("xdg")).toString());
         env.put("UV_PYTHON_DOWNLOADS", "never");
         return builder;
+    }
+
+    private static String quoted(List<String> requirements) {
+        return requirements.stream().map(requirement -> '"' + requirement + '"').collect(Collectors.joining(", "));
     }
 
     /** Absent rather than empty, so a remediation tool faces the project a consumer would have written. */
