@@ -72,6 +72,28 @@ public record PythonTest(PythonVersioning versioning) {
           pkg, patched);
     }
 
+    /** uv locked one release for the Python {@code 1.5.0} dropped and another for the rest; both are vulnerable and both are patched. */
+    @EachPythonRemediator
+    void lockedPerPython(PythonRemediator remediator, ConstraintStrategy strategy) {
+        String pkg = versioning.freshPackage();
+        Map<String, String> before;
+        try (PythonProject project = PythonProject.locking(Resolver.UV, versioning, MERGED,
+          Consumer.RANGE.publishAndDeclare(versioning, pkg, 14), ">=3.13")) {
+            assertThat(project.lockEvery(pkg)).as("the split lock").hasSize(2);
+            before = Map.of("pyproject.toml", project.read("pyproject.toml"), "uv.lock", project.read("uv.lock"));
+        }
+        PatchedReleases.LATEST_PER_PYTHON.publish(versioning, pkg, 14);
+
+        Map<String, String> after = PythonBuild.remediate(PythonRemediator.recipe(remediator, versioning, pkg, "1.4.1", strategy), before);
+
+        try (PythonProject project = PythonProject.uv(after)) {
+            assertAll(
+              () -> assertThat(project.lockedVersions(pkg)).as("every version uv.lock holds")
+                .hasSize(2).allMatch(versioning::isBackpatch, "is a backpatch"),
+              () -> assertThat(project.lockCheck()).as("uv lock --check accepts the remediated project").isTrue());
+        }
+    }
+
     /** Locked on our first backpatch when the second ships. */
     @EachPythonRemediator
     void secondBackpatch(PythonRemediator remediator, ConstraintStrategy strategy) {

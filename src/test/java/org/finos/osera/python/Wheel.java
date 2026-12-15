@@ -7,7 +7,6 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.Base64;
 import java.util.LinkedHashMap;
-import java.util.List;
 import java.util.Map;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
@@ -15,8 +14,8 @@ import java.util.zip.ZipOutputStream;
 import static java.nio.charset.StandardCharsets.UTF_8;
 
 /**
- * A pure {@code py3-none-any} wheel. What is measured is which version a resolver picks, so the
- * archive holds metadata and an empty module, nothing that runs.
+ * A wheel of pure Python, whatever its tag says. What is measured is which version a resolver picks,
+ * so the archive holds metadata and an empty module, nothing that runs.
  */
 public final class Wheel {
 
@@ -24,21 +23,18 @@ public final class Wheel {
     }
 
     /** PEP 427's file name. The local label stays in it, {@code +} and all. */
-    public static String filename(String name, String version) {
-        return "%s-%s-py3-none-any.whl".formatted(distribution(name), version);
+    public static String filename(String name, String version, String tag) {
+        return "%s-%s-%s.whl".formatted(distribution(name), version, tag);
     }
 
-    public static byte[] of(String name, String version, List<String> requires) {
+    public static byte[] of(String name, Release release, String tag) {
         String distribution = distribution(name);
-        String info = distribution + "-" + version + ".dist-info";
-
-        StringBuilder metadata = new StringBuilder("Metadata-Version: 2.1\nName: %s\nVersion: %s\n".formatted(name, version));
-        requires.forEach(requirement -> metadata.append("Requires-Dist: ").append(requirement).append('\n'));
+        String info = distribution + "-" + release.version() + ".dist-info";
 
         Map<String, byte[]> files = new LinkedHashMap<>();
         files.put(distribution + "/__init__.py", new byte[0]);
-        files.put(info + "/METADATA", metadata.append('\n').toString().getBytes(UTF_8));
-        files.put(info + "/WHEEL", "Wheel-Version: 1.0\nGenerator: osera-tck\nRoot-Is-Purelib: true\nTag: py3-none-any\n".getBytes(UTF_8));
+        files.put(info + "/METADATA", release.metadata(name).getBytes(UTF_8));
+        files.put(info + "/WHEEL", "Wheel-Version: 1.0\nGenerator: osera-tck\nRoot-Is-Purelib: true\nTag: %s\n".formatted(tag).getBytes(UTF_8));
 
         StringBuilder record = new StringBuilder();
         files.forEach((path, content) -> record.append("%s,sha256=%s,%d\n".formatted(path, recordHash(content), content.length)));

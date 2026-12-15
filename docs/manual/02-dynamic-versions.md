@@ -375,6 +375,36 @@ hashes it does not: from a hash-pinned `requirements.txt` written before the bac
 backpatch, with `--generate-hashes`, the lockfile pins `1.4.1+osera.1`, and `pip install
 --require-hashes` installs it.
 
+### Which releases to patch, and for which Pythons
+
+A backpatch that supports fewer Pythons than its release leaves the others vulnerable, mostly without an error. Here `1.4.1` supports every Python, the project declares `~=1.4.1`, and the cell is what gets installed on a Python our backpatch leaves out.
+
+| our backpatch of `1.4.1` has | pip | uv | pip-compile | Poetry |
+|---|---|---|---|---|
+| the same Pythons and files as `1.4.1` | ✅ | ✅ | ✅ | ✅ |
+| a wheel for some Pythons, and a source package | ✅ | ✅ | ✅ | ✅ |
+| a narrower `Requires-Python` | ❌ `1.4.1` | ❌ `1.4.1` | ❌ `1.4.1` | ❌ `1.4.1` |
+| a wheel for some Pythons, no source package | ❌ `1.4.1` | ❌ `1.4.1` | ❌ `1.4.1` | ❌ install fails |
+| its Pythons split over `osera.1` and `osera.2` | ✅ | ✅ | ✅ | ❌ `1.4.1` |
+
+On the Pythons that are covered, Poetry still installs `1.4.1` in the third and last rows, because it picks one version for the whole project, and uv installs `osera.2`, the build meant for the other Pythons, in the last. **So a backpatch keeps its release's `Requires-Python`, dependencies and wheels, and ships a source package if the release did.**
+
+That settles one release. A CVE usually sits in several, and the newest may have dropped a Python that consumers still run. Here `1.4.0`, `1.4.1` and `1.5.0` are all vulnerable and `1.5.0` dropped the older Python. Each project was locked before we published, then upgraded the package and changed nothing else. A check means both the older Python and the newer one got a backpatch. All four tools agree on every row.
+
+| the project | we patch only `1.5.0` | the last release for each Python: `1.4.1`, `1.5.0` | every release in use: also `1.4.0` |
+|---|---|---|---|
+| declares `>=1.4,<2` | ❌ | ✅ | ✅ |
+| declares `~=1.4.0` | ❌ | ✅ | ✅ |
+| declares `==1.4.1` | ❌ | ✅ | ✅ |
+| declares `==1.4.1` or `==1.5.0`, by Python | ❌ | ✅ | ✅ |
+| a parent requires `>=1.4,<2` | ❌ | ✅ | ✅ |
+| declares `==1.4.0` | ❌ | ❌ | ✅ |
+| a parent requires `==1.4.0` | ❌ | ❌ | ✅ |
+| a parent requires `===1.4.1` | ❌ | ❌ | ❌ |
+| | **0 / 8** | **5 / 8** | **7 / 8** |
+
+**So the producer patches every vulnerable release a consumer is still on after a normal upgrade: always the last one each supported Python can use, and an older one when a consumer is pinned to it.** The last row needs the uv override above. Under the post-release spelling the columns are 0, 3 and 3, because `==` does not match it.
+
 ### How old a version has to be
 
 pip and pip-compile have [`--uploaded-prior-to`][pip-uploaded], uv has

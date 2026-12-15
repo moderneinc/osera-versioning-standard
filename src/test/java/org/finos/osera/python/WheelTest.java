@@ -27,22 +27,34 @@ class WheelTest {
         return entries;
     }
 
+    private static byte[] wheel(String name, Release release) {
+        return Wheel.of(name, release, release.wheelTags().getFirst());
+    }
+
     @Test
     void keepsTheLocalLabelInTheFileName() {
-        assertThat(Wheel.filename("acme-logger", "1.4.1+osera.1")).isEqualTo("acme_logger-1.4.1+osera.1-py3-none-any.whl");
+        assertThat(Wheel.filename("acme-logger", "1.4.1+osera.1", "py3-none-any")).isEqualTo("acme_logger-1.4.1+osera.1-py3-none-any.whl");
     }
 
     @Test
     void declaresItsRequirementsInMetadata() throws IOException {
-        Map<String, byte[]> entries = entries(Wheel.of("acme-wrapper", "2.0", List.of("acme-logger==1.4.1")));
+        Map<String, byte[]> entries = entries(wheel("acme-wrapper", Release.of("2.0").requiring(List.of("acme-logger==1.4.1"))));
 
         assertThat(new String(entries.get("acme_wrapper-2.0.dist-info/METADATA"), UTF_8))
           .contains("Name: acme-wrapper\n", "Version: 2.0\n", "Requires-Dist: acme-logger==1.4.1\n");
     }
 
     @Test
+    void declaresThePythonsItSupports() throws IOException {
+        Map<String, byte[]> entries = entries(wheel("acme-logger", Release.of("1.4.1").onPython(">=3.8").withWheels("cp313-none-any")));
+
+        assertThat(new String(entries.get("acme_logger-1.4.1.dist-info/METADATA"), UTF_8)).contains("Requires-Python: >=3.8\n");
+        assertThat(new String(entries.get("acme_logger-1.4.1.dist-info/WHEEL"), UTF_8)).contains("Tag: cp313-none-any\n");
+    }
+
+    @Test
     void recordsEveryOtherFileWithItsHash() throws Exception {
-        Map<String, byte[]> entries = entries(Wheel.of("acme-logger", "1.4.1+osera.1", List.of()));
+        Map<String, byte[]> entries = entries(wheel("acme-logger", Release.of("1.4.1+osera.1")));
         String record = new String(entries.get("acme_logger-1.4.1+osera.1.dist-info/RECORD"), UTF_8);
 
         assertThat(record.lines()).hasSize(entries.size());
@@ -59,6 +71,6 @@ class WheelTest {
 
     @Test
     void isTheSameBytesWhenBuiltTwice() {
-        assertThat(Wheel.of("acme-logger", "1.4.1", List.of())).isEqualTo(Wheel.of("acme-logger", "1.4.1", List.of()));
+        assertThat(wheel("acme-logger", Release.of("1.4.1"))).isEqualTo(wheel("acme-logger", Release.of("1.4.1")));
     }
 }

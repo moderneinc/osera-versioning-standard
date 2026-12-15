@@ -2,10 +2,12 @@ package org.finos.osera.providers.python;
 
 import org.finos.osera.python.MockPythonIndex;
 import org.finos.osera.python.Pep440Order;
+import org.finos.osera.python.Release;
 
 import java.time.Instant;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.UnaryOperator;
 
 /**
  * How a producer spells a backpatch on a Python package index.
@@ -52,6 +54,13 @@ public sealed abstract class PythonVersioning permits LocalLabel, PostReleaseLoc
         }
         String patched = version(base, producer, patchSequence);
         patchIndex.publish(name, patched, List.of());
+        return patched;
+    }
+
+    /** Publishes a backpatch covering the Pythons and files {@code coverage} gives it, rather than one wheel for every Python. */
+    public final String publish(String name, String base, int patchSequence, UnaryOperator<Release> coverage) {
+        String patched = version(base, OSERA, patchSequence);
+        patchIndex.publish(name, coverage.apply(Release.of(patched)));
         return patched;
     }
 
