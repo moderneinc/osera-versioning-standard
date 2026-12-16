@@ -139,6 +139,7 @@ val pnpm = tool("pnpm", "pnpm")
 val yarn = tool("yarn", "yarn")
 val corepack = tool("corepack", "corepack")
 val python = tool("python", "python3")
+val python27 = tool("python27", "python2.7")
 
 val pipVersion = "26.3"
 val uvVersion = "0.13.9"
@@ -156,6 +157,19 @@ fun exitsZero(vararg command: String): Boolean = runCatching {
 }.getOrDefault(false)
 
 fun pythonIsUsable(path: String) = exitsZero(path, "-c", "import sys; sys.exit(0 if sys.version_info >= (3, 10) else 1)")
+
+fun python27IsUsable(path: String) = exitsZero(path, "-c", "import sys, pip; sys.exit(0 if sys.version_info[:2] == (2, 7) else 1)")
+
+val python27Usable = providers.provider { python27.isPresent && python27IsUsable(python27.get()) }
+
+val checkPython27 = tasks.register("checkPython27") {
+    description = "Warns when the Python 2.7 cells are going to be skipped"
+    doLast {
+        if (!python27Usable.get()) {
+            logger.warn("No Python 2.7 with pip found, so the Python 2.7 cells are skipped. Point -Posera.python27 at one to run them.")
+        }
+    }
+}
 
 val installPythonTools = tasks.register<Exec>("installPythonTools") {
     description = "Installs the pip, uv, pip-compile and Poetry the Python cells resolve with, into venvs of their own"
@@ -226,17 +240,21 @@ tasks.withType<Test>().configureEach {
     doFirst { npmrc.parentFile.mkdirs() }
     systemProperty("osera.npmrc", npmrc.absolutePath)
     environment("npm_config_userconfig", npmrc.absolutePath)
-    dependsOn(installRenovate, installDependabot, installPythonTools)
+    dependsOn(installRenovate, installDependabot, installPythonTools, checkPython27)
     // Only a Python that passes the check above, so a venv left by an earlier run is not used.
     val venv = pythonVenv.get().asFile
     val pythonUsable = providers.provider { python.isPresent && pythonIsUsable(python.get()) }
     inputs.property("pythonUsable", pythonUsable)
+    inputs.property("python27Usable", python27Usable)
     doFirst {
         if (pythonUsable.get()) {
             systemProperty("osera.python.pip", venv.resolve("bin/pip").absolutePath)
             systemProperty("osera.python.uv", venv.resolve("bin/uv").absolutePath)
             systemProperty("osera.python.pip-compile", venv.resolve("bin/pip-compile").absolutePath)
             systemProperty("osera.python.poetry", poetryVenv.get().asFile.resolve("bin/poetry").absolutePath)
+        }
+        if (python27Usable.get()) {
+            systemProperty("osera.python27", python27.get())
         }
     }
     systemProperty("osera.python.pip.version", pipVersion)

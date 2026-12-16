@@ -405,6 +405,16 @@ That settles one release. A CVE usually sits in several, and the newest may have
 
 **So the producer patches every vulnerable release a consumer is still on after a normal upgrade: always the last one each supported Python can use, and an older one when a consumer is pinned to it.** The last row needs the uv override above. Under the post-release spelling the columns are 0, 3 and 3, because `==` does not match it.
 
+Python 2.7 follows the same rule. Here `1.4.1` is the last release for 2.7 and `1.5.0` needs Python 3, and the install runs on a real Python 2.7 with its own pip (20.0.2 for these results). uv, pip-compile and Poetry are not measured there.
+
+| the install on 2.7 asks for | we patch only `1.5.0` | we patch `1.4.1` and `1.5.0` |
+|---|---|---|
+| `>=1.4,<2` | ❌ `1.4.1` | ✅ |
+| `==1.4.1` | ❌ `1.4.1` | ✅ |
+| `~=1.4.1` | ❌ `1.4.1` | ✅ |
+
+Nothing warns the consumer in the first column: the install succeeds. Under the post-release spelling `==1.4.1` stays on `1.4.1` in both. These cells are skipped, with a warning, on a machine without Python 2.7.
+
 ### How old a version has to be
 
 pip and pip-compile have [`--uploaded-prior-to`][pip-uploaded], uv has

@@ -67,6 +67,17 @@ public final class PythonProject implements AutoCloseable {
         return resolve(versioning, resolver, layout, name, requirements, null);
     }
 
+    /** The version of {@code name} that Python 2.7's own pip installs for {@code requirement}, or {@code "nothing"}. */
+    public static String installOnPython27(PythonVersioning versioning, IndexLayout layout, String name, String requirement) {
+        String python = PythonTools.python27();
+        assumeTrue(python != null, "Python 2.7 is not installed");
+        return unchecked(() -> {
+            try (PythonProject consumer = new PythonProject(Files.createTempDirectory("osera-python"), Resolver.PIP, versioning, layout, ">=2.7")) {
+                return consumer.installWithPython27(python, name, requirement);
+            }
+        });
+    }
+
     /** A project {@code tool} locks, declaring {@code dependency}, kept until closed so it can be locked more than once. */
     public static PythonProject locking(Resolver tool, PythonVersioning versioning, IndexLayout layout, String dependency) {
         return locking(tool, versioning, layout, dependency, ANY_SUPPORTED_PYTHON);
@@ -278,6 +289,26 @@ public final class PythonProject implements AutoCloseable {
             }
         }
         throw new IllegalStateException("pip succeeded but its report installs no " + name);
+    }
+
+    // That pip has neither --dry-run nor --report, so it installs into a directory of the project's own.
+    private String installWithPython27(String python, String name, String requirement) throws IOException, InterruptedException {
+        Path installed = project.resolve("installed");
+        List<String> command = new ArrayList<>(List.of(python, "-m", "pip", "install",
+          "--target", installed.toString(),
+          "--disable-pip-version-check", "--no-cache-dir",
+          "--trusted-host", "127.0.0.1"));
+        command.addAll(indexLayout().pipArguments(indexedVersioning()));
+        command.add(name + requirement);
+        if (succeeded(pipEnvironment(new ProcessBuilder(command)), "pip install on Python 2.7", name) == null) {
+            return "nothing";
+        }
+        try (Stream<Path> files = Files.list(installed)) {
+            Path metadata = files.filter(file -> file.toString().endsWith(".dist-info")).findFirst().orElseThrow().resolve("METADATA");
+            return Files.readAllLines(metadata).stream()
+              .filter(line -> line.startsWith("Version: "))
+              .findFirst().orElseThrow().substring("Version: ".length());
+        }
     }
 
     private List<String> lock(String name, @Nullable Instant uploadedBefore, boolean upgrade, boolean hashes) {

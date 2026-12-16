@@ -18,6 +18,10 @@ enum PatchedReleases {
         this.releases = List.of(releases);
     }
 
+    List<String> releases() {
+        return releases;
+    }
+
     /** Publishes each backpatch for the Pythons its release supports, with the same files. */
     void publish(PythonVersioning versioning, String pkg, int newest) {
         for (String release : releases) {
