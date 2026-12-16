@@ -56,6 +56,11 @@ public final class PythonTools {
         return System.getProperty(resolver.property);
     }
 
+    /** A Python 2.7 that has pip, or null when the build found none. */
+    public static @Nullable String python27() {
+        return System.getProperty("osera.python27");
+    }
+
     /** Whether the resolver runs at all, and reports the version the scenarios were written against. */
     public static boolean isUsable(Resolver resolver) {
         return VERSIONS.computeIfAbsent(resolver, PythonTools::probeVersion).equals(resolver.version());

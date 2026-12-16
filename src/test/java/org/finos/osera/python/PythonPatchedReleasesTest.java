@@ -40,6 +40,32 @@ public record PythonPatchedReleasesTest(PythonVersioning versioning) {
         assertThat(versions).as("what an upgrade moves the project to").isNotEmpty().allMatch(versioning::isBackpatch, "is a backpatch");
     }
 
+    static Stream<Arguments> python27Cells() {
+        return Stream.of(PatchedReleases.NEWEST, PatchedReleases.LATEST_PER_PYTHON).flatMap(patched ->
+          Stream.of(">=1.4,<2", "==1.4.1", "~=1.4.1").map(requirement -> Arguments.of(patched, requirement)));
+    }
+
+    /** {@code 1.4.1} is the last release for Python 2.7, and {@code 1.5.0} supports Python 3 only. */
+    @ParameterizedTest(name = "{displayName}, {0}, {1}")
+    @MethodSource("python27Cells")
+    void installOnPython27ReachesBackpatch(PatchedReleases patched, String requirement) {
+        String pkg = versioning.freshPackage();
+        for (String release : List.of("1.4.0", "1.4.1", "1.5.0")) {
+            versioning.mirror().publish(pkg, onPython27Until15(Release.of(release), release));
+        }
+        for (String release : patched.releases()) {
+            versioning.publish(pkg, release, 1, backpatch -> onPython27Until15(backpatch, release));
+        }
+
+        String installed = PythonProject.installOnPython27(versioning, MERGED, pkg, requirement);
+
+        assertThat(installed).matches(versioning::isBackpatch, "is a backpatch");
+    }
+
+    private static Release onPython27Until15(Release release, String base) {
+        return base.equals("1.5.0") ? release.onPython(">=3.8") : release.onPython(">=2.7").withWheels("py2.py3-none-any");
+    }
+
     private List<String> upgrade(PatchedReleases patched, Consumer consumer, Resolver tool, int newest) {
         String pkg = versioning.freshPackage();
         String declared = consumer.publishAndDeclare(versioning, pkg, newest);
