@@ -126,6 +126,107 @@ redirected to it. It is set aside on those grounds rather than on anything measu
 chapter records the reasoning and not a result. Yarn's `npm:` aliasing is the same proposal with a
 redirect in front, and goes with it.
 
+## The same problem on Python
+
+Python resolves through [PEP 440][pep440], which is neither SemVer nor Maven's ordering, and neither
+format above survives it. Outside a local label, PEP 440 allows only `a`, `b` or `rc` for a
+prerelease, `post` or `dev` after the release number, or a spelling that normalises to one of them.
+`osera` is none of those, so `2.14.1.1-osera-00001` and `1.4.2-osera-00001` are not versions at all.
+Python needs a scheme of its own.
+
+OSERA's is a PEP 440 local label on the release being patched:
+
+```
+1.4.1            the version being patched
+1.4.1+osera.1    the first backpatch
+1.4.1+osera.2    a second, for another CVE against the same release
+1.4.2            the maintainer's own patch, which supersedes both
+```
+
+It is the build-metadata spelling npm could not use, and it works here because, unlike SemVer build
+metadata, a PEP 440 local label takes part in ordering, after the release it hangs off, so
+`1.4.1+osera.1` sorts above `1.4.1` and below `1.4.2`. A plain `==1.4.1` matches it, so a consumer
+pinned to the vulnerable release is reached without changing a line. The sequence is not
+zero-padded, because PEP 440 compares a numeric local segment as a number.
+
+It is also what the label is for. PEP 440 says local version identifiers are "used to denote fully
+API (and, if applicable, ABI) compatible patched versions of upstream projects", released by
+downstream projects, which is what a producer of backpatches is. The same section says the Python
+Package Index "MUST NOT allow the use of local version identifiers", so a backpatch can only be
+served from an index the consumer configures, and chapter 2 turns that into a requirement.
+
+A release that already has an epoch, a post-release or a local label of its own takes ours after
+everything it has: `1!1.4.1+osera.1`, `1.4.1.post1+osera.1`, `1.4.1+cpu.osera.1`. pip, uv,
+pip-compile and Poetry all order each above the release it patches and below the maintainer's next
+(`1!1.4.2`, `1.4.1.post2`, `1.4.2+cpu`), and a compatible-release range takes each and hands over
+when the next ships. A plain pin is where the baselines differ:
+
+| a consumer pins | all four resolve |
+|---|---|
+| `==1!1.4.1` | `1!1.4.1+osera.1` |
+| `==1.4.1.post1` | `1.4.1.post1+osera.1` |
+| `==1.4.1+cpu` | `1.4.1+cpu` |
+
+PEP 440 ignores a candidate's local label only when the pin has none. A pin that names one, as a
+consumer of PyTorch's `+cpu` builds writes, compares the label "using a strict string equality
+comparison", so it never reaches ours, and that consumer needs its pin rewritten, as an npm consumer
+does.
+
+Most declarations that keep a consumer on `1.4.x` reach the backpatch with nothing rewritten.
+Chapter 2 measures what it takes to reach the rest, and finds two more requirements: where the
+backpatch is served from, and re-resolving the lockfile.
+
+### The alternative we measured
+
+PEP 440 has a second place to put a backpatch, the post-release: `1.4.1.post1+osera`, with the
+sequence in the post-release number and the producer in a local label. It sorts between `1.4.1` and
+`1.4.2`, as ours does, but PEP 440 matches `==1.4.1` against a local label and not against `.post1`,
+so a plain pin does not reach it. We ran it against every row in chapters 2 to 4. This section
+collects where its answers differ from ours, and the other chapters report the local label only,
+except chapter 4, where the difference is the point.
+
+On one index serving the backpatch and the maintainer's releases:
+
+| a consumer pins | `1.4.1+osera.1` | `1.4.1.post1+osera` |
+|---|---|---|
+| `==1.4.1` | the backpatch | `1.4.1` |
+| `==1.4.1`, through a parent package | the backpatch | `1.4.1` |
+
+pip, uv, pip-compile and Poetry agree on both rows. A consumer's own pin can be rewritten to name
+the post-release exactly, but a parent's cannot, so the post-release then needs one of uv's
+overrides and has no way past the parent under the other three at all. The same rule lets a tool
+that writes `==1.4.1` move a consumer backwards: OpenRewrite, told to write it, moved a project
+already on our first post-release backpatch back to `1.4.1`. We read the same rule as deciding a
+plain re-lock under pip-compile, which moved a project locked on `1.4.1` to our backpatch and left
+it on `1.4.1` under the post-release. The same pin, in a `requirements.txt` pip-compile wrote before
+the backpatch, installs our backpatch and leaves a post-release install on `1.4.1`.
+
+On the releases that are not a plain `X.Y.Z`, a plain pin to `1!1.4.1` misses `1!1.4.1.post1+osera`
+where it reaches ours, and one to `1.4.1+cpu` misses `1.4.1.post1+cpu.osera` as it misses ours. The
+post-release spelling has no form at all for a release that already has a post-release, because PEP
+440 allows one and the spelling spends it.
+
+The post-release does better in four places. The range a remediator writes for it, `~=1.4.1.post1`,
+excludes `1.4.1`, so where the backpatch cannot be seen the build fails instead of quietly
+installing the vulnerable version; chapter 2's answer is to make sure it can be seen. For the same
+reason OpenRewrite, told to write that range into a locked project's declaration, moves the lock to
+the backpatch, where under ours the lock stays on `1.4.1`. Poetry does the same, given any of the
+three forms chapter 2 writes as a direct dependency of a locked project, where under ours only the
+exact one moves it. And configured Renovate moves a `==1.4.1` pin to it, where under ours it does
+nothing, because `==1.4.1` already admits our backpatch and Renovate takes that as the version the
+project is on. We think none of the four outweighs reaching a plain pin.
+
+It also has a cost of its own: it orders rival producers by how many backpatches each has published,
+which chapter 4 is about keeping out of the comparison.
+
+### The alternative we did not measure
+
+A producer could republish under a distribution name they control, as `osera-acme-logger`. It is the
+scoped-package proposal from the npm section with a prefix in place of a scope, and it is set aside
+on the same grounds: it changes the package's identity, so every declaration, every lockfile entry
+and every parent's requirement has to be redirected to it, and two distributions installing the same
+import package overwrite each other. None of that is measured here.
+
 ## What we measured
 
 Everything in the next three chapters came out of `./gradlew tck` in this repository, which drives
@@ -141,4 +242,12 @@ three remediation tools, and a mock npm registry that holds a producer's version
 everything else to npmjs. Where a question is about which version a manager picks, the answer comes
 from a real install into a throwaway project and is read back out of `node_modules`.
 
+On Python it is pip 26.3, uv 0.13.9, pip-compile from pip-tools 7.7.0 and Poetry 2.5.2, OpenRewrite
+and Renovate, against two mock package indexes serving the standard simple API: a mirror that holds
+the maintainer's releases and a patch index that holds a producer's. pip's answer is read from the
+report of a dry-run install, and the others' from the lockfile each writes: `uv.lock`,
+`requirements.txt` and `poetry.lock`. Dependabot is the one tool not driven there, for a reason
+chapter 3 gives.
+
 [care]: https://central.sonatype.org/policies/care-policy/#10-care-versioning
+[pep440]: https://packaging.python.org/en/latest/specifications/version-specifiers/
