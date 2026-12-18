@@ -168,7 +168,8 @@ public final class PythonProject implements AutoCloseable {
      * Installs the lock as it stands into an environment of the Python this runs on: {@code uv sync --locked},
      * {@code poetry install} or {@code pip install -r requirements.txt}.
      *
-     * @return the version of {@code name} installed, or {@code "nothing"} if the lock names no file that Python can use
+     * @return the version of {@code name} installed, or {@code "nothing"} if the lock names no file that Python can use,
+     * or leaves the package out for it
      */
     public String install(String name) {
         if (tool == Resolver.PIP_COMPILE) {
@@ -184,9 +185,9 @@ public final class PythonProject implements AutoCloseable {
                 throw new IllegalStateException(tool + " install failed:\n" + outcome.output());
             }
             Outcome installed = exec(new ProcessBuilder(project.resolve(".venv/bin/python").toString(), "-I", "-c",
-              "import importlib.metadata, sys; print(importlib.metadata.version(sys.argv[1]))", name));
+              "import importlib.metadata, sys; print(next((d.version for d in importlib.metadata.distributions(name=sys.argv[1])), 'nothing'))", name));
             if (installed.exitCode() != 0) {
-                throw new IllegalStateException(tool + " installed no " + name + ":\n" + outcome.output());
+                throw new IllegalStateException("Could not read what " + tool + " installed:\n" + installed.output());
             }
             return installed.output().trim();
         });
@@ -492,7 +493,7 @@ public final class PythonProject implements AutoCloseable {
 
     /** Absent rather than empty, so a remediation tool faces the project a consumer would have written. */
     private static String tableEntry(String key, @Nullable String requirement) {
-        return requirement == null ? "" : key + " = [\"" + requirement + "\"]\n";
+        return requirement == null ? "" : key + " = [" + quoted(requirement.lines().toList()) + "]\n";
     }
 
     /** @return what the resolver printed, or null if it refused {@code name}; throws on any other failure. */

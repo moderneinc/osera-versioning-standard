@@ -343,6 +343,17 @@ without it, so with nothing done the package is not installed at all, and each o
 dependencies reaches the backpatch. That is a pass only in the sense that the parent's pin was never
 applied.
 
+The uv override recommended above is for a lock that holds one version of the package. uv can also lock one version per Python, and there a single override does damage. Here the lock holds `1.4.1` for an older Python and `1.5.0` for the newer ones, both have a backpatch, and the cells are what each Python installs after the override. They are the same whether a parent requires `>=1.4,<2` or pins `===` per Python.
+
+| the override | older Python | newer Python |
+|---|---|---|
+| `~=1.4.1` | ✅ | ❌ moved down to the `1.4.1` backpatch |
+| `~=1.5.0` | ❌ `uv lock` fails | ❌ `uv lock` fails |
+| `~=1.5.0`, limited to the newer Pythons | ❌ the package is not installed | ✅ |
+| `~=1.4.1` and `~=1.5.0`, each limited to its Pythons | ✅ | ✅ |
+
+In the third row `uv lock` and `uv sync` both succeed, so nothing reports the missing package. **So on a lock split by Python, upgrade the package instead of writing an override, and where a `===` parent leaves no choice, write one override for every Python range in the lock.**
+
 ### What a lockfile does
 
 All of that is a fresh resolve. This project was locked on `1.4.1` before the backpatch existed, and
@@ -403,7 +414,7 @@ That settles one release. A CVE usually sits in several, and the newest may have
 | a parent requires `===1.4.1` | ❌ | ❌ | ❌ |
 | | **0 / 8** | **5 / 8** | **7 / 8** |
 
-**So the producer patches every vulnerable release a consumer is still on after a normal upgrade: always the last one each supported Python can use, and an older one when a consumer is pinned to it.** The last row needs the uv override above. Under the post-release spelling the columns are 0, 3 and 3, because `==` does not match it.
+**So the producer patches every vulnerable release a consumer is still on after a normal upgrade: always the last one each supported Python can use, and an older one when a consumer is pinned to it.** The last row needs the uv override above, one for every Python range if the lock is split. Under the post-release spelling the columns are 0, 3 and 3, because `==` does not match it.
 
 Python 2.7 follows the same rule. Here `1.4.1` is the last release for 2.7 and `1.5.0` needs Python 3, and the install runs on a real Python 2.7 with its own pip (20.0.2 for these results). uv, pip-compile and Poetry are not measured there.
 
