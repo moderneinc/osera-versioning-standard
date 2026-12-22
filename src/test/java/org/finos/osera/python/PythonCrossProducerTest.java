@@ -17,7 +17,6 @@ public record PythonCrossProducerTest(PythonVersioning versioning) {
 
     private static final String RIVAL = "zenith";
 
-    /** Told which backpatch it wants, does a consumer stay on ours when another sorts higher? */
     @ParameterizedTest(name = "{displayName}, {0}")
     @EnumSource(Resolver.class)
     void namedProducer(Resolver resolver) {

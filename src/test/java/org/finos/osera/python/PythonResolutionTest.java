@@ -45,7 +45,6 @@ public record PythonResolutionTest(PythonVersioning versioning) {
           .isEqualTo(patched);
     }
 
-    /** A consumer free to take the maintainer's next patch: the backpatch until it ships, then the patch. */
     @ParameterizedTest(name = "{displayName}, {0}, {1}")
     @MethodSource("resolversAndLayouts")
     void compatibleRelease(Resolver resolver, IndexLayout layout) {

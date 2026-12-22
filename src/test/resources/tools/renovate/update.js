@@ -76,8 +76,12 @@ async function main() {
             newPackageFileContent: updated || fileContent,
             config: { ...request.lookup, updateType: update.updateType },
           });
-          entry.artifacts = (artifacts ?? []).map((a) => a.artifactError ?? { file: a.file?.path });
+          entry.artifacts = (artifacts ?? []).map((a) => ({ file: a.file?.path }));
           for (const artifact of artifacts ?? []) {
+            // Left unreported, a lock tool that broke would read as Renovate declining the version.
+            if (artifact.artifactError) {
+              throw new Error(`Updating the lock failed: ${JSON.stringify(artifact.artifactError)}`);
+            }
             if (artifact.file?.type === 'addition') {
               fs.writeFileSync(path.join(request.dir, artifact.file.path), artifact.file.contents);
             }

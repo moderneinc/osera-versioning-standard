@@ -26,11 +26,8 @@ import java.util.stream.Collectors;
 import static java.nio.charset.StandardCharsets.UTF_8;
 
 /**
- * A package index serving the simple repository API: PEP 691 JSON to a client that asks for it,
- * PEP 503 HTML otherwise. It holds only what was published to it; there is no PyPI behind it.
- *
- * <p>An index built over an underlay also serves, at {@link #mergedUrl()}, the underlay's versions
- * beside its own: one index holding both, without a third server.
+ * A package index serving the simple repository API, holding only what was published to it. One built over an
+ * underlay also serves the underlay's versions beside its own, at {@link #mergedUrl()}.
  */
 public final class MockPythonIndex {
 
@@ -71,7 +68,6 @@ public final class MockPythonIndex {
         return root() + "simple/";
     }
 
-    /** This index's versions and its underlay's, on one URL. */
     public String mergedUrl() {
         return root() + "merged/simple/";
     }
@@ -79,10 +75,6 @@ public final class MockPythonIndex {
     /** Publishes a version dated long enough ago that no publish-age gate holds it back. */
     public void publish(String name, String version, List<String> requiresDist) {
         publish(name, Release.of(version).requiring(requiresDist));
-    }
-
-    public void publish(String name, String version, List<String> requiresDist, Instant uploadedAt) {
-        publish(name, Release.of(version).requiring(requiresDist).uploaded(uploadedAt));
     }
 
     public void publish(String name, Release release) {
@@ -155,7 +147,7 @@ public final class MockPythonIndex {
         return links;
     }
 
-    /** API version 1.1, because PEP 700's {@code upload-time} is what publish-age gates read. */
+    // API version 1.1, because PEP 700's upload-time is what publish-age gates read.
     private static String projectJson(String project, Map<String, List<Link>> links) {
         String files = links.values().stream()
           .flatMap(List::stream)

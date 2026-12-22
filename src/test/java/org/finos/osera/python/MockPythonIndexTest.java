@@ -96,7 +96,7 @@ class MockPythonIndexTest {
         MockPythonIndex index = new MockPythonIndex();
         Instant justNow = Instant.parse("2026-11-24T09:30:00Z");
         index.publish("acme-logger", "1.4.1", List.of());
-        index.publish("acme-logger", "1.4.1+osera.1", List.of(), justNow);
+        index.publish("acme-logger", Release.of("1.4.1+osera.1").uploaded(justNow));
 
         JsonNode project = JSON.readTree(get(index.url() + "acme-logger/", "application/vnd.pypi.simple.v1+json").body());
 

@@ -137,12 +137,7 @@ the release it patches. That is chapter 2's result arriving one level up: Renova
 offer a downgrade, and it is right that it would be one by Gradle's reckoning. The same row in
 Maven is green.
 
-On the JVM, OpenRewrite has no red cells. It makes the change that fixes the build in all
-thirty-three, which is worth stating plainly because it is the only column in these tables that
-does, and because it sets the bar the other two are being measured against rather than being a
-result about OSERA. Nothing here says a backpatch is easy to consume in general; it says one tool
-has implemented every way a build can hold a version, and that a consumer who is not using it will
-hear about a backpatch only in the rows where their tool happens to look.
+On the JVM, OpenRewrite has no red cells. It makes the change that fixes the build in all thirty-three, which is worth stating plainly because it is the only column in these tables that does, and because it sets the bar the other two are being measured against rather than being a result about OSERA. Nothing here says a backpatch is easy to consume in general; it says one tool has implemented every way a build can hold a version, and that a consumer who is not using it will hear about a backpatch only in the rows where their tool happens to look.
 
 ## Picking the newest backpatch
 
@@ -319,14 +314,9 @@ upstream defect already described.
 
 ## Python
 
-Chapter 2 leaves a Python tool less to do than an npm one. A consumer whose declaration already
-reaches the backpatch needs only a lockfile that moves, and one whose declaration does not needs
-`~=1.4.1` written as a uv override. The question for each tool is whether it does either.
+Chapter 2 leaves a Python tool less to do than an npm one. A consumer whose declaration already reaches the backpatch needs only a lockfile that moves, and one whose declaration does not needs `~=1.4.1` written as a uv override, if its lock holds one version of the package. The question for each tool is whether it does either.
 
-Each row is a uv project locked by uv before the backpatch was published, or before the
-second one was where the row says so, against the merged index chapter 2 recommends. The mirror holds `1.5.0`
-only in the rows that name it. A check means `uv.lock` holds our newest backpatch afterwards and `uv lock --check`
-passes.
+Each row is a uv project locked by uv before the backpatch was published, or before the second one was where the row says so, against the merged index chapter 2 recommends. The mirror holds `1.5.0` only in the rows that name it. A check means `uv.lock` holds our newest backpatch afterwards and `uv lock --check` passes.
 
 ### How the version reaches the dependency
 
@@ -339,57 +329,22 @@ passes.
 | declares `>=1.4,<2`, locked on `1.4.1` for one Python and `1.5.0` for the rest, both patched | ❌ both | ❌ both | ❌ both | ❌ both | ❌ both | ❌ both | not run |
 | | **0 / 5** | **3 / 5** | **0 / 5** | **0 / 5** | **0 / 5** | **0 / 5** | |
 
-OpenRewrite gets a column for each requirement its recipes can write: `UpgradeDependencyVersion`
-with `==1.4.1`, with the backpatch exactly or with `~=1.4.1`, and
-`UpgradeTransitiveDependencyVersion`, which writes a constraint. It is handed the version rather
-than a producer pattern, so these columns measure only the edit.
+OpenRewrite gets a column for each requirement its recipes can write: `UpgradeDependencyVersion` with `==1.4.1`, with the backpatch exactly or with `~=1.4.1`, and `UpgradeTransitiveDependencyVersion`, which writes a constraint. It is handed the version rather than a producer pattern, so these columns measure only the edit.
 
-Renovate's stock and configured columns mean what they do on npm. The configured one sets
-`allowedVersions` to `/\+osera\.\d+$/`, which it needs because a local label is not a prerelease:
-without it Renovate proposes whatever is newest on the package, the stock column's `1.5.0`.
+Renovate's stock and configured columns mean what they do on npm. The configured one sets `allowedVersions` to `/[+.]osera\.\d+$/`, which it needs because a local label is not a prerelease: without it Renovate proposes whatever is newest on the package, the stock column's `1.5.0`.
 
-**Only OpenRewrite's exact pin gets there, and it writes the pin chapter 2 argues against.** It
-rewrites the declaration to `==1.4.1+osera.1` and regenerates `uv.lock` in the same change, which is
-the lockfile move a locked consumer needs. On our first backpatch, the recipe runs after our
-second ships and pins that one. A pin written for the first admits nothing else, so, as chapter
-2's exact pin shows, it would stay on the first after our second backpatch and after the
-maintainer's `1.4.2`. Told to write `~=1.4.1`, OpenRewrite rewrites a direct declaration and
-leaves the lock where it was. No tool writes it as an override, none picks it unprompted, and
-nothing reaches the transitive row, where on npm OpenRewrite at least wrote the override before
-breaking the lockfile.
+**Only OpenRewrite's exact pin gets there, and it writes the pin chapter 2 argues against.** It rewrites the declaration to `==1.4.1+osera.1` and regenerates `uv.lock` in the same change, which is the lockfile move a locked consumer needs. On our first backpatch, the recipe runs after our second ships and pins that one. A pin written for the first admits nothing else, so, as chapter 2's exact pin shows, it would stay on the first after our second backpatch and after the maintainer's `1.4.2`. Told to write `~=1.4.1`, OpenRewrite rewrites a declared range, not a `==1.4.1` pin, and keeps the version already locked. No tool writes it as an override, none picks it unprompted, and nothing reaches the transitive row, where on npm OpenRewrite at least wrote the override before breaking the lockfile.
 
 ### Why the red cells are red
 
-**OpenRewrite**, told to write `==1.4.1` or `~=1.4.1`, changes nothing where the declaration
-already says `==1.4.1`, and where it rewrites one it regenerates the lock around the version
-already locked, because both still admit `1.4.1`. Those are lockfile reds. From our reading of
-`rewrite-python`, `UvLockEngine.applyChange` keeps a locked version that still satisfies the new
-requirement, so a recipe that re-resolved the package it changed, as `uv lock --upgrade-package`
-does, would move these locks. `UpgradeTransitiveDependencyVersion` left every project as it found
-it. It edits only inside a dependency array that already exists
-(`PyProjectHelper.isInsideDependencyArray`), so it can add to a `[tool.uv] constraint-dependencies`
-array but not create one, and these projects have none. We read that as a missing feature.
+**OpenRewrite**, told to write `==1.4.1` or `~=1.4.1`, changes nothing where the declaration already says `==1.4.1`, and where it rewrites one it regenerates the lock around the version already locked, because both still admit `1.4.1`. Those are lockfile reds. From our reading of `rewrite-python`, `UvLockEngine.applyChange` keeps a locked version that still satisfies the new requirement, so a recipe that re-resolved the package it changed, as `uv lock --upgrade-package` does, would move these locks. `UpgradeTransitiveDependencyVersion` left every project as it found it. It edits only inside a dependency array that already exists (`PyProjectHelper.isInsideDependencyArray`), so it can add to a `[tool.uv] constraint-dependencies` array but not create one, and these projects have none. We read that as a missing feature.
 
-On the lock split by Python, every requirement that changes the declaration stops at the same error, `RESOLUTION_REQUIRED: Editing a fork-duplicated package is not supported by the native engine`, and the lock stays as it was. These recipes also take one version, where this project needs two.
+On the lock split by Python, every requirement that changes the declaration stops at the same error, `RESOLUTION_REQUIRED: Editing a fork-duplicated package is not supported by the native engine`, and the lock stays as it was, so `uv lock --check` no longer passes. These recipes also take one version, where this project needs two.
 
-**Renovate** runs its `pep621` manager with `rangeStrategy: auto` and updates `uv.lock` through uv.
-Where a range already admits the backpatch it offers nothing, because there is nothing newer to
-write into the declaration. Against a `==1.4.1` pin, stock Renovate moves the consumer off the line
-to `1.5.0`, and configured Renovate does nothing. Reading `lookup/current.js` explains why: it takes
-the highest version a declaration admits as the version the project is on, without reading
-`uv.lock`, and `==1.4.1` admits our backpatch.
+**Renovate** runs its `pep621` manager with `rangeStrategy: auto` and updates `uv.lock` through uv. Where a range already admits the backpatch it offers nothing, because there is nothing newer to write into the declaration. Against a `==1.4.1` pin, stock Renovate moves the consumer off the line to `1.5.0`, and configured Renovate does nothing. Reading `lookup/current.js` explains why: it takes the highest version a declaration admits as the version the project is on, without reading `uv.lock`, and `==1.4.1` admits our backpatch.
 
-**Dependabot** is not run. From its 0.394.0 source, its uv support installs its helpers into, and
-runs `uv lock` through, the pyenv in its own Docker image, so there is nothing to drive outside that
-image.
+**Dependabot** is not run. From its 0.394.0 source, its uv support installs its helpers into, and runs `uv lock` through, the pyenv in its own Docker image, so there is nothing to drive outside that image.
 
 ### What we have not measured
 
-The tools against a patch index not merged with the mirror. Renovate's `update-lockfile`, the
-`vulnerabilityAlerts` path the npm section describes, which by its uv manager's source runs `uv lock
---upgrade-package` and so might move the range rows, and its `lockFileMaintenance`. pip, pip-compile
-and Poetry projects, a `requirements.txt` or a `poetry.lock` under Renovate's managers or
-OpenRewrite's recipes, since every row here is a uv project. Projects that already have a
-`constraint-dependencies` array, which `UpgradeTransitiveDependencyVersion` would have something to
-add to. A recipe that writes `~=1.4.1` as a uv override, which is chapter 2's recommendation and
-which none of the recipes run here does.
+The tools against a patch index not merged with the mirror. Renovate's `update-lockfile`, the `vulnerabilityAlerts` path the npm section describes, which by its uv manager's source runs `uv lock --upgrade-package` and so might move the range rows, and its `lockFileMaintenance`. pip, pip-compile and Poetry projects, a `requirements.txt` or a `poetry.lock` under Renovate's managers or OpenRewrite's recipes, since every row here is a uv project. Projects that already have a `constraint-dependencies` array, which `UpgradeTransitiveDependencyVersion` would have something to add to. A recipe that writes `~=1.4.1` as a uv override, which is chapter 2's recommendation and which none of the recipes run here does.

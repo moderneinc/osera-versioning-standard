@@ -7,7 +7,6 @@ import org.junit.jupiter.params.provider.EnumSource;
 
 import java.time.Duration;
 import java.time.Instant;
-import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.finos.osera.python.IndexLayout.MERGED;
@@ -26,7 +25,7 @@ public record PythonPublishAgeTest(PythonVersioning versioning) {
     void freshBackpatch(Resolver resolver) {
         String pkg = versioning.freshPackage();
         versioning.publishUpstream(pkg, "1.4.0", "1.4.1", "1.5.0", "2.0.0");
-        String patched = versioning.publishJustNow(pkg, "1.4.1");
+        String patched = versioning.publish(pkg, "1.4.1", 1, backpatch -> backpatch.uploaded(Instant.now()));
 
         assertThat(PythonProject.resolveUploadedBefore(versioning, resolver, MERGED, pkg, "==" + patched, aDayAgo()))
           .as("what %s resolves for a backpatch published minutes ago", resolver)
@@ -42,7 +41,7 @@ public record PythonPublishAgeTest(PythonVersioning versioning) {
     void freshMaintainerFix(Resolver resolver) {
         String pkg = versioning.freshPackage();
         versioning.publishUpstream(pkg, "1.4.0", "1.4.1", "1.5.0", "2.0.0");
-        versioning.mirror().publish(pkg, UPSTREAM_FIX, List.of(), Instant.now());
+        versioning.mirror().publish(pkg, Release.of(UPSTREAM_FIX).uploaded(Instant.now()));
 
         assertThat(PythonProject.resolveUploadedBefore(versioning, resolver, MERGED, pkg, "~=1.4.1", aDayAgo()))
           .as("what %s resolves for ~=1.4.1 when the maintainer's fix is minutes old", resolver)

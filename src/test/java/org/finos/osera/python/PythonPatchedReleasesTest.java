@@ -13,7 +13,6 @@ import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.finos.osera.python.IndexLayout.MERGED;
-import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 /** Which releases a producer has to patch for a consumer who only upgrades the package, changing no declaration. */
 public record PythonPatchedReleasesTest(PythonVersioning versioning) {
@@ -24,11 +23,10 @@ public record PythonPatchedReleasesTest(PythonVersioning versioning) {
             Arrays.stream(Resolver.values()).map(tool -> Arguments.of(patched, consumer, tool))));
     }
 
-    /** On the Python {@code 1.5.0} dropped and on the ones it supports. */
     @ParameterizedTest(name = "{displayName}, {0}, {1}, {2}")
     @MethodSource("cells")
     void upgradeReachesBackpatch(PatchedReleases patched, Consumer consumer, Resolver tool) {
-        assumeTrue(PythonTools.isUsable(tool), tool + " is not installed");
+        PythonProject.assumeUsable(tool);
         int python = PythonTools.pythonMinor();
 
         // uv and Poetry lock both Pythons at once; the others answer only for the one they run on.
@@ -57,7 +55,7 @@ public record PythonPatchedReleasesTest(PythonVersioning versioning) {
             versioning.publish(pkg, release, 1, backpatch -> onPython27Until15(backpatch, release));
         }
 
-        String installed = PythonProject.installOnPython27(versioning, MERGED, pkg, requirement);
+        String installed = PipProject.installOnPython27(versioning, MERGED, pkg, requirement);
 
         assertThat(installed).matches(versioning::isBackpatch, "is a backpatch");
     }
@@ -66,17 +64,17 @@ public record PythonPatchedReleasesTest(PythonVersioning versioning) {
         return base.equals("1.5.0") ? release.onPython(">=3.8") : release.onPython(">=2.7").withWheels("py2.py3-none-any");
     }
 
-    private List<String> upgrade(PatchedReleases patched, Consumer consumer, Resolver tool, int newest) {
+    private List<String> upgrade(PatchedReleases patched, Consumer consumer, Resolver tool, int firstPython) {
         String pkg = versioning.freshPackage();
-        String declared = consumer.publishAndDeclare(versioning, pkg, newest);
+        String declared = consumer.publishAndDeclare(versioning, pkg, firstPython);
         if (tool == Resolver.PIP) {
-            patched.publish(versioning, pkg, newest);
+            patched.publish(versioning, pkg, firstPython);
             return List.of(PythonProject.resolve(versioning, tool, MERGED, pkg, ConstraintStrategy.Requirements.of(declared)));
         }
-        try (PythonProject project = PythonProject.locking(tool, versioning, MERGED, declared, ">=3." + (newest - 1))) {
-            assertThat(project.lockEvery(pkg)).as("locked before any backpatch").isNotEmpty();
-            patched.publish(versioning, pkg, newest);
-            return project.upgradeEvery(pkg);
+        try (LockedProject project = LockedProject.locking(tool, versioning, MERGED, declared, ">=3." + (firstPython - 1))) {
+            assertThat(project.lock(pkg)).as("locked before any backpatch").isNotEmpty();
+            patched.publish(versioning, pkg, firstPython);
+            return project.upgradePackage(pkg);
         }
     }
 }

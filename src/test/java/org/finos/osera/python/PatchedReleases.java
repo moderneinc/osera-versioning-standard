@@ -22,11 +22,10 @@ enum PatchedReleases {
         return releases;
     }
 
-    /** Publishes each backpatch for the Pythons its release supports, with the same files. */
-    void publish(PythonVersioning versioning, String pkg, int newest) {
+    void publish(PythonVersioning versioning, String pkg, int firstPython) {
         for (String release : releases) {
             versioning.publish(pkg, release, 1, backpatch ->
-              backpatch.onPython(Consumer.requiresPython(release, newest)).withSourcePackage());
+              backpatch.onPython(Consumer.requiresPython(release, firstPython)).withSourcePackage());
         }
     }
 

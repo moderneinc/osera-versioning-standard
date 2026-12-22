@@ -47,7 +47,6 @@ public record PythonTest(PythonVersioning versioning) {
           pkg, patched);
     }
 
-    /** The declaration pins the vulnerable release, so a tool has to move the pin as well as the lock. */
     @EachPythonRemediator
     void pinnedDirect(PythonRemediator remediator, ConstraintStrategy strategy) {
         String pkg = versioning.freshPackage();
@@ -72,21 +71,22 @@ public record PythonTest(PythonVersioning versioning) {
           pkg, patched);
     }
 
-    /** uv locked one release for the Python {@code 1.5.0} dropped and another for the rest; both are vulnerable and both are patched. */
     @EachPythonRemediator
     void lockedPerPython(PythonRemediator remediator, ConstraintStrategy strategy) {
+        PythonProject.assumeUsable(Resolver.UV);
+        int python = PythonTools.pythonMinor();
         String pkg = versioning.freshPackage();
         Map<String, String> before;
-        try (PythonProject project = PythonProject.locking(Resolver.UV, versioning, MERGED,
-          Consumer.RANGE.publishAndDeclare(versioning, pkg, 14), ">=3.13")) {
-            assertThat(project.lockEvery(pkg)).as("the split lock").hasSize(2);
+        try (LockedProject project = LockedProject.locking(Resolver.UV, versioning, MERGED,
+          Consumer.RANGE.publishAndDeclare(versioning, pkg, python), ">=3." + (python - 1))) {
+            assertThat(project.lock(pkg)).as("the split lock").hasSize(2);
             before = Map.of("pyproject.toml", project.read("pyproject.toml"), "uv.lock", project.read("uv.lock"));
         }
-        PatchedReleases.LATEST_PER_PYTHON.publish(versioning, pkg, 14);
+        PatchedReleases.LATEST_PER_PYTHON.publish(versioning, pkg, python);
 
         Map<String, String> after = PythonBuild.remediate(PythonRemediator.recipe(remediator, versioning, pkg, "1.4.1", strategy), before);
 
-        try (PythonProject project = PythonProject.uv(after)) {
+        try (UvProject project = UvProject.of(versioning, MERGED, after)) {
             assertAll(
               () -> assertThat(project.lockedVersions(pkg)).as("every version uv.lock holds")
                 .hasSize(2).allMatch(versioning::isBackpatch, "is a backpatch"),
@@ -94,7 +94,6 @@ public record PythonTest(PythonVersioning versioning) {
         }
     }
 
-    /** Locked on our first backpatch when the second ships. */
     @EachPythonRemediator
     void secondBackpatch(PythonRemediator remediator, ConstraintStrategy strategy) {
         String pkg = versioning.freshPackage();
@@ -108,17 +107,16 @@ public record PythonTest(PythonVersioning versioning) {
     }
 
     private Map<String, String> lockedProject(String dependency, String pkg) {
-        try (PythonProject project = PythonProject.locking(Resolver.UV, versioning, MERGED, dependency)) {
+        try (LockedProject project = LockedProject.locking(Resolver.UV, versioning, MERGED, dependency)) {
             project.lock(pkg);
             return Map.of("pyproject.toml", project.read("pyproject.toml"), "uv.lock", project.read("uv.lock"));
         }
     }
 
-    /** What {@code uv sync --locked} would install: the lock's version, provided the lock still matches the project. */
-    private static void assertInstalls(Map<String, String> remediated, String pkg, String expected) {
-        try (PythonProject project = PythonProject.uv(remediated)) {
+    private void assertInstalls(Map<String, String> remediated, String pkg, String expected) {
+        try (UvProject project = UvProject.of(versioning, MERGED, remediated)) {
             assertAll(
-              () -> assertThat(project.locked(pkg)).as("the version uv.lock holds").isEqualTo(expected),
+              () -> assertThat(project.lockedVersions(pkg)).as("the version uv.lock holds").containsExactly(expected),
               () -> assertThat(project.lockCheck()).as("uv lock --check accepts the remediated project").isTrue());
         }
     }

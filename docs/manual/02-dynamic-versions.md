@@ -220,11 +220,7 @@ any backpatch reaches a Yarn consumer, and nothing a producer does can lower it.
 
 ## Python
 
-PEP 440 keeps a prerelease out of a range unless the range asks for one or nothing else satisfies
-it. A local label is not a prerelease, so nothing filters `1.4.1+osera.1` out, and it sorts above
-`1.4.1` as a backpatch does on the JVM. The index holds the same history as the npm registry. The
-maintainer's releases are on a mirror standing in for PyPI, and the backpatch is on a patch index
-merged with the mirror behind one URL:
+PEP 440 keeps a prerelease out of a range unless the range asks for one or nothing else satisfies it. A local label is not a prerelease, so nothing filters `1.4.1+osera.1` out, and it sorts above `1.4.1` as a backpatch does on the JVM. The index holds the same history as the npm registry. The maintainer's releases are on a mirror standing in for PyPI, and the backpatch is on a patch index merged with the mirror behind one URL:
 
 ```
 1.4.0   1.4.1   [1.4.1+osera.1]   1.5.0   2.0.0
@@ -247,19 +243,13 @@ merged with the mirror behind one URL:
 | `>1.4.0,<1.5` | `1.4.1+osera.1` | ✅ |
 | | | **6 / 11** |
 
-Six of eleven reach the backpatch, in pip, uv, pip-compile and Poetry alike, with no tool involved.
-Four of the misses leave `1.4.x` for `1.5.0` or `2.0.0`, the npm caret's answer, and those consumers
-never needed a backpatch. The fifth is `>1.4.1,<1.5`, which resolves nothing: PEP 440 does not let
-an exclusive `>1.4.1` match a local version of `1.4.1`, so a consumer who asked for anything after
-the vulnerable release is refused ours along with it.
+Six of eleven reach the backpatch, in pip, uv, pip-compile and Poetry alike, with no tool involved. Four of the misses leave `1.4.x` for `1.5.0` or `2.0.0`, the npm caret's answer, and those consumers never needed a backpatch. The fifth is `>1.4.1,<1.5`, which resolves nothing: PEP 440 does not let an exclusive `>1.4.1` match a local version of `1.4.1`, so a consumer who asked for anything after the vulnerable release is refused ours along with it.
 
 **So on Python a remediator rarely has to rewrite a declaration that keeps the consumer on `1.4.x`.**
 
 ### Where the backpatch is served from
 
-A patch index can be merged with the mirror behind one URL, added as an extra index beside it, or
-made the primary index with the mirror as the extra. The mirror holds `1.4.0` and `1.4.1`, and the
-last column and the `==1.4.1` column add `1.4.2`.
+A patch index can be merged with the mirror behind one URL, added as an extra index beside it, or made the primary index with the mirror as the extra. The mirror holds `1.4.0` and `1.4.1`, and the last column and the `==1.4.1` column add `1.4.2`.
 
 | resolver | the patch index is | `==1.4.1` | `~=1.4.1`, before `1.4.2` ships | `~=1.4.1`, once it ships |
 |---|---|---|---|---|
@@ -272,32 +262,13 @@ last column and the `==1.4.1` column add `1.4.2`.
 | pip-compile | any of the three | ✅ | ✅ | `1.4.2` |
 | Poetry | any of the three | ✅ | ✅ | `1.4.2` |
 
-pip reads every index it is given and takes the highest match, so the layout makes no difference to
-it, nor to pip-compile, which resolves through pip, nor to Poetry, which searches every source at
-its default priority, `primary`. uv by default stops "at the first index on which a given package is
-available", as its [index documentation][uv-indexes] puts it, and it consults the primary index,
-which it calls the default, last. With the patch index primary, uv finds the package on the mirror
-first and never sees the backpatch. With it extra, uv finds the package on the patch index first and
-never sees `1.4.2`, so the consumer stays on our build after the maintainer's fix ships. Merged, uv
-behaves as pip does. The backpatch has to be served from the index the consumer already uses, merged
-with the mirror, and every table from here on is measured that way.
+pip reads every index it is given and takes the highest match, so the layout makes no difference to it, nor to pip-compile, which resolves through pip, nor to Poetry, which searches every source at its default priority, `primary`. uv by default stops "at the first index on which a given package is available", as its [index documentation][uv-indexes] puts it, and it consults the primary index, which it calls the default, last. With the patch index primary, uv finds the package on the mirror first and never sees the backpatch. With it extra, uv finds the package on the patch index first and never sees `1.4.2`, so the consumer stays on our build after the maintainer's fix ships. Merged, uv behaves as pip does. The backpatch has to be served from the index the consumer already uses, merged with the mirror, and every table from here on is measured that way.
 
 ### Which constraint a remediator should write
 
-Where the declaration does not reach the backpatch, a remediator can write in three places: the
-declaration, a constraint (uv's `constraint-dependencies`, or the `-c` file pip and pip-compile
-read), which narrows what the graph may resolve to, or uv's `override-dependencies`, which replaces
-what every package in the graph asks for and has no equivalent in the other three. Poetry has no
-constraint either, so there the constraint is written as a direct dependency on the package, which
-narrows the resolution as a constraint does but also adds the package to the graph. In each it can
-name the backpatch exactly, write `==1.4.1`, which admits every backpatch of the release and `1.4.1`
-itself, or write `~=1.4.1`, which also admits the maintainer's later patches on the line.
+Where the declaration does not reach the backpatch, a remediator can write in three places: the declaration, a constraint (uv's `constraint-dependencies`, or the `-c` file pip and pip-compile read), which narrows what the graph may resolve to, or uv's `override-dependencies`, which replaces what every package in the graph asks for and has no equivalent in the other three. Poetry has no constraint either, so there the constraint is written as a direct dependency on the package, which narrows the resolution as a constraint does but also adds the package to the graph. In each it can name the backpatch exactly, write `==1.4.1`, which admits every backpatch of the release and `1.4.1` itself, or write `~=1.4.1`, which also admits the maintainer's later patches on the line.
 
-On the merged index every one of these we ran, written when two of our backpatches are already
-published, reaches the newer one, under all four. They differ once more ships. Each column below
-is a uv override written while the index held only our first backpatch, into a project declaring
-`~=1.4.0`, and resolved afresh once the index holds more. `constraint-dependencies`, the `-c` file
-under pip and pip-compile, and Poetry's direct dependency give the same answers.
+On the merged index every one of these we ran, written when two of our backpatches are already published, reaches the newer one, under all four. They differ once more ships. Each column below is a uv override written while the index held only our first backpatch, into a project declaring `~=1.4.0`, and resolved afresh once the index holds more. `constraint-dependencies`, the `-c` file under pip and pip-compile, and Poetry's direct dependency give the same answers.
 
 | the index also holds | `~=1.4.1` | `==1.4.1` | `==1.4.1+osera.1` |
 |---|---|---|---|
@@ -307,19 +278,11 @@ under pip and pip-compile, and Poetry's direct dependency give the same answers.
 | the maintainer's unreleased `1.4.2rc1` | the backpatch | the backpatch | the backpatch |
 | a rival producer's `1.4.1+zenith.1` | `1.4.1+zenith.1` | `1.4.1+zenith.1` | the backpatch |
 
-The exact pin behaves as on npm, and nothing in the table moves it. `==1.4.1` follows our
-backpatches and stops there, still holding the consumer on our build after `1.4.2` ships. `~=1.4.1`
-takes our second backpatch with nothing rewritten and hands the consumer back to the maintainer when
-`1.4.2` ships, which is the case for the tilde on npm, and unlike the tilde it keeps the release
-candidate out. It is the range we recommend.
+The exact pin behaves as on npm, and nothing in the table moves it. `==1.4.1` follows our backpatches and stops there, still holding the consumer on our build after `1.4.2` ships. `~=1.4.1` takes our second backpatch with nothing rewritten and hands the consumer back to the maintainer when `1.4.2` ships, which is the case for the tilde on npm, and unlike the tilde it keeps the release candidate out. It is the range we recommend.
 
-It has three costs. A rival's backpatch of the same release wins whenever its token sorts after
-`osera`, as `zenith` does, which chapter 4 takes up. It also admits the vulnerable `1.4.1`, so a
-consumer who cannot see the backpatch resolves `1.4.1` and reports success, which is why the index
-layout matters. And a lockfile does not move on its own, as the lockfile section below measures.
+It has three costs. A rival's backpatch of the same release wins whenever its token sorts after `osera`, as `zenith` does, which chapter 4 takes up. It also admits the vulnerable `1.4.1`, so a consumer who cannot see the backpatch resolves `1.4.1` and reports success, which is why the index layout matters. And a lockfile does not move on its own, as the lockfile section below measures.
 
-A transitive dependency decides between a constraint and an override, because the parent that
-requires it has a say:
+A transitive dependency decides between a constraint and an override, because the parent that requires it has a say:
 
 | the parent requires | nothing done | constraint, `~=1.4.1` | constraint, exact | override, `~=1.4.1` | override, exact |
 |---|---|---|---|---|---|
@@ -328,22 +291,11 @@ requires it has a say:
 | `===1.4.1` | ❌ `1.4.1` | ❌ `1.4.1` | ❌ nothing resolves | ✅ | ✅ |
 | | **2 / 3** | **2 / 3** | **2 / 3** | **3 / 3** | **3 / 3** |
 
-The rows are uv's, and pip and pip-compile give the same answers in the three columns they have. A
-constraint can only narrow what the parent allows, and an override replaces the parent's
-requirement. Behind `==1.4.1` that makes no difference, because `==1.4.1` matches a local label.
-Behind `===1.4.1`, which PEP 440 defines as a plain string comparison, only an override gets there.
-**So the remediator should write a uv override of `acme-logger~=1.4.1` in `override-dependencies`.**
-It is the mechanism chapter 3's npm section uses to pin a package wherever it appears. pip and
-pip-compile have no override, so there it is `~=1.4.1` in a constraints file, which a parent's
-`===1.4.1` keeps out.
+The rows are uv's, and pip and pip-compile give the same answers in the three columns they have. A constraint can only narrow what the parent allows, and an override replaces the parent's requirement. Behind `==1.4.1` that makes no difference, because `==1.4.1` matches a local label. Behind `===1.4.1`, which PEP 440 defines as a plain string comparison, only an override gets there. **So where a lock holds one version of the package, the remediator should write a uv override of `acme-logger~=1.4.1` in `override-dependencies`.** It is the mechanism chapter 3's npm section uses to pin a package wherever it appears. pip and pip-compile have no override, so there it is `~=1.4.1` in a constraints file, which a parent's `===1.4.1` keeps out.
 
-Poetry agrees on the first two rows and not on the third, for a reason of its own. It rejects
-`===1.4.1` in a parent's requirement as invalid, drops that requirement with a warning, and locks
-without it, so with nothing done the package is not installed at all, and each of the three direct
-dependencies reaches the backpatch. That is a pass only in the sense that the parent's pin was never
-applied.
+Poetry agrees on the first two rows and not on the third, for a reason of its own. It rejects `===1.4.1` in a parent's requirement as invalid, drops that requirement with a warning, and locks without it, so with nothing done the package is not installed at all, and each of the three direct dependencies reaches the backpatch. That is a pass only in the sense that the parent's pin was never applied.
 
-The uv override recommended above is for a lock that holds one version of the package. uv can also lock one version per Python, and there a single override does damage. Here the lock holds `1.4.1` for an older Python and `1.5.0` for the newer ones, both have a backpatch, and the cells are what each Python installs after the override. They are the same whether a parent requires `>=1.4,<2` or pins `===` per Python.
+uv can also lock one version per Python, and there a single override does damage. Here the lock holds `1.4.1` for an older Python and `1.5.0` for the newer ones, both have a backpatch, and the cells are what each Python installs after the override. They are the same whether a parent requires `>=1.4,<2` or pins `===` per Python.
 
 | the override | older Python | newer Python |
 |---|---|---|
@@ -356,9 +308,7 @@ In the third row `uv lock` and `uv sync` both succeed, so nothing reports the mi
 
 ### What a lockfile does
 
-All of that is a fresh resolve. This project was locked on `1.4.1` before the backpatch existed, and
-it declares `~=1.4.1`, which admits the backpatch. pip-compile's lockfile is the `requirements.txt`
-it writes.
+All of that is a fresh resolve. This project was locked on `1.4.1` before the backpatch existed, and it declares `~=1.4.1`, which admits the backpatch. pip-compile's lockfile is the `requirements.txt` it writes.
 
 | after the backpatch is published | uv | pip-compile | Poetry |
 |---|---|---|---|
@@ -367,24 +317,11 @@ it writes.
 | upgrade the package: `--upgrade-package`, `-P`, `poetry update --lock` | ✅ | ✅ | ✅ |
 | upgrade it, locked on our first backpatch, once the second ships | ✅ | ✅ | ✅ |
 
-uv and Poetry keep what the lockfile holds, and their checks, which are what CI runs to catch a
-stale lockfile, report this one as current. pip-compile moves on a plain re-run. We read that as
-pip-compile keeping the pins already in `requirements.txt` where it can, and `==1.4.1` matching our
-backpatch; under the post-release spelling, which `==1.4.1` does not match, chapter 1 has it staying
-on `1.4.1`. Only upgrading the package moves all three.
+uv and Poetry keep what the lockfile holds, and their checks, which are what CI runs to catch a stale lockfile, report this one as current. pip-compile moves on a plain re-run. We read that as pip-compile keeping the pins already in `requirements.txt` where it can, and `==1.4.1` matching our backpatch; under the post-release spelling, which `==1.4.1` does not match, chapter 1 has it staying on `1.4.1`. Only upgrading the package moves all three.
 
-Writing the remediation moves the lock as well, with one exception. Added after the backpatch was
-published, each of uv's three overrides and three constraints took the project to the backpatch on
-the next plain lock, and pip-compile, which moves without them, did too. Poetry moved only for the
-exact backpatch: a direct dependency on `==1.4.1` or `~=1.4.1` still admits the locked `1.4.1`, and
-Poetry keeps it.
+Writing the remediation moves the lock as well, with one exception. Added after the backpatch was published, each of uv's three overrides and three constraints took the project to the backpatch on the next plain lock, and pip-compile, which moves without them, did too. Poetry moved only for the exact backpatch: a direct dependency on `==1.4.1` or `~=1.4.1` still admits the locked `1.4.1`, and Poetry keeps it.
 
-pip-compile's lockfile is also a requirements file, and `pip install -r requirements.txt` from one
-written before the backpatch installs the backpatch, because the `==1.4.1` it pins matches it. With
-hashes it does not: from a hash-pinned `requirements.txt` written before the backpatch, pip installs
-`1.4.1`, which we read as pip taking only a file whose hash the lockfile names. Written after the
-backpatch, with `--generate-hashes`, the lockfile pins `1.4.1+osera.1`, and `pip install
---require-hashes` installs it.
+pip-compile's lockfile is also a requirements file, and `pip install -r requirements.txt` from one written before the backpatch installs the backpatch, because the `==1.4.1` it pins matches it. With hashes it does not: from a hash-pinned `requirements.txt` written before the backpatch, pip installs `1.4.1`, which we read as pip taking only a file whose hash the lockfile names. Written after the backpatch, with `--generate-hashes`, the lockfile pins `1.4.1+osera.1`, and `pip install --require-hashes` installs it.
 
 ### Which releases to patch, and for which Pythons
 
@@ -400,7 +337,7 @@ A backpatch that supports fewer Pythons than its release leaves the others vulne
 
 On the Pythons that are covered, Poetry still installs `1.4.1` in the third and last rows, because it picks one version for the whole project, and uv installs `osera.2`, the build meant for the other Pythons, in the last. **So a backpatch keeps its release's `Requires-Python`, dependencies and wheels, and ships a source package if the release did.**
 
-That settles one release. A CVE usually sits in several, and the newest may have dropped a Python that consumers still run. Here `1.4.0`, `1.4.1` and `1.5.0` are all vulnerable and `1.5.0` dropped the older Python. Each project was locked before we published, then upgraded the package and changed nothing else. A check means both the older Python and the newer one got a backpatch. All four tools agree on every row.
+That settles one release. A CVE usually sits in several, and the newest may have dropped a Python that consumers still run. Here `1.4.0`, `1.4.1` and `1.5.0` are all vulnerable and `1.5.0` dropped the older Python. Each project was locked before we published, then upgraded the package and changed nothing else, except under pip, which has no lock and resolves afresh. A check means both the older Python and the newer one got a backpatch. All four tools agree on every row, though in the last one Poetry drops the `===` requirement and never installs the package.
 
 | the project | we patch only `1.5.0` | the last release for each Python: `1.4.1`, `1.5.0` | every release in use: also `1.4.0` |
 |---|---|---|---|
@@ -414,26 +351,13 @@ That settles one release. A CVE usually sits in several, and the newest may have
 | a parent requires `===1.4.1` | ❌ | ❌ | ❌ |
 | | **0 / 8** | **5 / 8** | **7 / 8** |
 
-**So the producer patches every vulnerable release a consumer is still on after a normal upgrade: always the last one each supported Python can use, and an older one when a consumer is pinned to it.** The last row needs the uv override above, one for every Python range if the lock is split. Under the post-release spelling the columns are 0, 3 and 3, because `==` does not match it.
+**So the producer patches the last vulnerable release each supported Python can use.** A consumer pinned to an older one needs a separate backpatch of that release. The last row needs the uv override above, one for every Python range if the lock is split. Under the post-release spelling the columns are 0, 3 and 3, because `==` does not match it.
 
-Python 2.7 follows the same rule. Here `1.4.1` is the last release for 2.7 and `1.5.0` needs Python 3, and the install runs on a real Python 2.7 with its own pip (20.0.2 for these results). uv, pip-compile and Poetry are not measured there.
-
-| the install on 2.7 asks for | we patch only `1.5.0` | we patch `1.4.1` and `1.5.0` |
-|---|---|---|
-| `>=1.4,<2` | ❌ `1.4.1` | ✅ |
-| `==1.4.1` | ❌ `1.4.1` | ✅ |
-| `~=1.4.1` | ❌ `1.4.1` | ✅ |
-
-Nothing warns the consumer in the first column: the install succeeds. Under the post-release spelling `==1.4.1` stays on `1.4.1` in both. These cells are skipped, with a warning, on a machine without Python 2.7.
+Python 2.7 follows the same rule, measured with `1.4.1` as its last release and its own pip, 20.0.2. With only `1.5.0` patched, `>=1.4,<2`, `==1.4.1` and `~=1.4.1` all install `1.4.1` without an error, and with `1.4.1` patched too, all three install the backpatch. Under the post-release spelling `==1.4.1` still installs `1.4.1`. uv, pip-compile and Poetry are not measured on 2.7.
 
 ### How old a version has to be
 
-pip and pip-compile have [`--uploaded-prior-to`][pip-uploaded], uv has
-[`exclude-newer`][uv-exclude-newer], and Poetry has [`solver.min-release-age`][poetry-min-age],
-counted in whole days. uv's settings reference gives the default as none, pip's documentation gives
-no default, and Poetry's gives `0`, so, unlike Yarn Berry's gate, they apply only where someone sets
-one. With each set to one day, and the index dating the version in each row to now and everything
-else to 2020:
+pip and pip-compile have [`--uploaded-prior-to`][pip-uploaded], uv has [`exclude-newer`][uv-exclude-newer], and Poetry has [`solver.min-release-age`][poetry-min-age], counted in whole days. uv's settings reference gives the default as none, pip's documentation gives no default, and Poetry's gives `0`, so, unlike Yarn Berry's gate, they apply only where someone sets one. With each set to one day, and the index dating the version in each row to now and everything else to 2020:
 
 | published minutes ago | pip | uv | pip-compile | Poetry |
 |---|---|---|---|---|
@@ -444,11 +368,7 @@ These are Yarn's two rows, with the backpatch asked for exactly, and they get Ya
 
 ### What we have not measured
 
-uv's other index strategies, `unsafe-first-match` and `unsafe-best-match`, and `[tool.uv.sources]`,
-any of which would change the layout table for a consumer who opts in. `uv pip install`, as distinct
-from `uv lock`. A second backpatch published after an override has moved a locked project. An
-override against a parent that needs a later release than `~=1.4.1` allows. Poetry's `supplemental`
-and `explicit` source priorities. PDM, which this suite does not drive.
+uv's other index strategies, `unsafe-first-match` and `unsafe-best-match`, and `[tool.uv.sources]`, any of which would change the layout table for a consumer who opts in. `uv pip install`, as distinct from `uv lock`. A second backpatch published after an override has moved a locked project. An override against a parent that needs a later release than `~=1.4.1` allows. Poetry's `supplemental` and `explicit` source priorities. PDM, which this suite does not drive.
 
 [uv-indexes]: https://docs.astral.sh/uv/concepts/indexes/#searching-across-multiple-indexes
 [uv-exclude-newer]: https://docs.astral.sh/uv/reference/settings/#exclude-newer

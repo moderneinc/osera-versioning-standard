@@ -44,7 +44,6 @@ public record PythonBaselineTest(PythonVersioning versioning) {
           .flatMap(baseline -> Arrays.stream(Resolver.values()).map(resolver -> Arguments.of(baseline, resolver)));
     }
 
-    /** A consumer pinned to the vulnerable release exactly as it is spelled. */
     @ParameterizedTest(name = "{displayName}, {0}, {1}")
     @MethodSource("cells")
     void plainPin(Baseline baseline, Resolver resolver) {
@@ -56,7 +55,6 @@ public record PythonBaselineTest(PythonVersioning versioning) {
           .isEqualTo(patched);
     }
 
-    /** A consumer free to take the maintainer's next fix: the backpatch until it ships, then the fix. */
     @ParameterizedTest(name = "{displayName}, {0}, {1}")
     @MethodSource("cells")
     void compatibleRelease(Baseline baseline, Resolver resolver) {

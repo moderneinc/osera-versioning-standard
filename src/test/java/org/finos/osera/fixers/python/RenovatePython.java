@@ -17,9 +17,8 @@ import java.util.Set;
 import static org.finos.osera.fixers.ext.ToolProcess.request;
 
 /**
- * Renovate's {@code pep621} manager against a uv project, with lock updates through the uv the TCK
- * pins. Renovate is not told a strategy: its cells run once, as {@code UNCHANGED}, and what it chose
- * to write is in the tool log.
+ * Renovate's {@code pep621} manager against a uv project. It is not told a strategy: its cells run once, as
+ * {@code UNCHANGED}, and what it chose to write is in the tool log.
  */
 public sealed interface RenovatePython extends PythonRemediator permits RenovatePython.Stock, RenovatePython.Configured {
 

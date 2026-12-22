@@ -50,7 +50,6 @@ public enum Pep440Order implements Comparator<String> {
         return m.group("epoch") == null ? 0 : Long.parseLong(m.group("epoch"));
     }
 
-    /** A release with no pre segment sorts above all of its prereleases. */
     private static long pre(Matcher m) {
         if (m.group("phase") == null) {
             return Long.MAX_VALUE;
@@ -63,7 +62,6 @@ public enum Pep440Order implements Comparator<String> {
         return phase * 1_000_000_000L + Long.parseLong(m.group("pre"));
     }
 
-    /** A release with no post segment sorts below its {@code .post0}. */
     private static long post(Matcher m) {
         return m.group("post") == null ? -1 : Long.parseLong(m.group("post"));
     }
@@ -81,10 +79,6 @@ public enum Pep440Order implements Comparator<String> {
         return 0;
     }
 
-    /**
-     * Numeric segments compare as numbers and above alphanumeric ones, alphanumeric segments
-     * compare case-insensitively as strings, and a label that runs out first sorts lower.
-     */
     private static int compareLocal(String left, String right) {
         if (left == null || right == null) {
             return left == null ? (right == null ? 0 : -1) : 1;

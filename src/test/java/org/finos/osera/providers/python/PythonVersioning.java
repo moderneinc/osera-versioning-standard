@@ -4,16 +4,13 @@ import org.finos.osera.python.MockPythonIndex;
 import org.finos.osera.python.Pep440Order;
 import org.finos.osera.python.Release;
 
-import java.time.Instant;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.UnaryOperator;
 
 /**
- * How a producer spells a backpatch on a Python package index.
- *
- * <p>There is no constraint here, unlike {@code PackageVersioning}: how a consumer is told to take
- * a backpatch is a measured dimension of the Python suites, not a property of the scheme.
+ * How a producer spells a backpatch on a Python package index. Unlike {@code PackageVersioning} it holds no
+ * constraint: how a consumer is told to take a backpatch is measured, not a property of the scheme.
  */
 public sealed abstract class PythonVersioning permits LocalLabel, PostReleaseLocalLabel {
 
@@ -49,26 +46,23 @@ public sealed abstract class PythonVersioning permits LocalLabel, PostReleaseLoc
      * @return the version it was published at
      */
     public final String publish(String name, String base, String producer, int patchSequence) {
-        if (!spells(base)) {
-            throw new IllegalArgumentException(this + " has no spelling for a backpatch of " + base);
-        }
-        String patched = version(base, producer, patchSequence);
+        String patched = spell(base, producer, patchSequence);
         patchIndex.publish(name, patched, List.of());
         return patched;
     }
 
-    /** Publishes a backpatch covering the Pythons and files {@code coverage} gives it, rather than one wheel for every Python. */
-    public final String publish(String name, String base, int patchSequence, UnaryOperator<Release> coverage) {
-        String patched = version(base, OSERA, patchSequence);
-        patchIndex.publish(name, coverage.apply(Release.of(patched)));
+    /** Publishes a backpatch as {@code details} describes it: the Pythons it supports, its files, its upload time. */
+    public final String publish(String name, String base, int patchSequence, UnaryOperator<Release> details) {
+        String patched = spell(base, OSERA, patchSequence);
+        patchIndex.publish(name, details.apply(Release.of(patched)));
         return patched;
     }
 
-    /** Publishes a backpatch the index dates to now, so a publish-age gate sees it as new. */
-    public final String publishJustNow(String name, String base) {
-        String patched = version(base, OSERA, 1);
-        patchIndex.publish(name, patched, List.of(), Instant.now());
-        return patched;
+    private String spell(String base, String producer, int patchSequence) {
+        if (!spells(base)) {
+            throw new IllegalArgumentException(this + " has no spelling for a backpatch of " + base);
+        }
+        return version(base, producer, patchSequence);
     }
 
     /**

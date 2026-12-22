@@ -11,7 +11,6 @@ import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.finos.osera.python.IndexLayout.MERGED;
-import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 /**
  * Whether a consumer gets the backpatch when it supports fewer Pythons than the release it patches. The
@@ -34,13 +33,13 @@ public record PythonCoverageTest(PythonVersioning versioning) {
         }
 
         /**
-         * @param first the minor of the first Python the backpatch supports, or {@code osera.1} does
+         * @param firstPython the minor of the first Python the backpatch supports, or {@code osera.1} does
          * @return the version made for {@code python}
          */
-        String publish(PythonVersioning versioning, String pkg, int first, int python) {
-            String onlyNewer = ">=3." + first;
+        String publish(PythonVersioning versioning, String pkg, int firstPython, int python) {
+            String onlyNewer = ">=3." + firstPython;
             // Python 3 wheels under a version-specific tag: each is usable on that one minor alone.
-            String[] newerWheels = {"cp3%d-none-any".formatted(first), "cp3%d-none-any".formatted(first + 1)};
+            String[] newerWheels = {"cp3%d-none-any".formatted(firstPython), "cp3%d-none-any".formatted(firstPython + 1)};
             return switch (this) {
                 case SAME_COVERAGE -> versioning.publish(pkg, "1.4.1", 1, backpatch ->
                   backpatch.onPython(">=3.8").withSourcePackage());
@@ -54,8 +53,8 @@ public record PythonCoverageTest(PythonVersioning versioning) {
                     String newer = versioning.publish(pkg, "1.4.1", 1, backpatch ->
                       backpatch.onPython(onlyNewer).withSourcePackage());
                     String older = versioning.publish(pkg, "1.4.1", 2, backpatch ->
-                      backpatch.onPython(">=3.8,<3." + first).withSourcePackage());
-                    yield python < first ? older : newer;
+                      backpatch.onPython(">=3.8,<3." + firstPython).withSourcePackage());
+                    yield python < firstPython ? older : newer;
                 }
             };
         }
@@ -83,7 +82,7 @@ public record PythonCoverageTest(PythonVersioning versioning) {
     }
 
     private void assertInstallsBackpatch(Shape shape, Resolver tool, int ahead) {
-        assumeTrue(PythonTools.isUsable(tool), tool + " is not installed");
+        PythonProject.assumeUsable(tool);
         int python = PythonTools.pythonMinor();
         String pkg = versioning.freshPackage();
         versioning.mirror().publish(pkg, Release.of("1.4.0").onPython(">=3.8").withSourcePackage());
@@ -97,8 +96,8 @@ public record PythonCoverageTest(PythonVersioning versioning) {
         if (tool == Resolver.PIP) {
             return PythonProject.resolve(versioning, tool, MERGED, pkg, "~=1.4.1");
         }
-        try (PythonProject project = PythonProject.locking(tool, versioning, MERGED, pkg + "~=1.4.1", ">=3." + oldest)) {
-            return project.lockEvery(pkg).isEmpty() ? "nothing" : project.install(pkg);
+        try (LockedProject project = LockedProject.locking(tool, versioning, MERGED, pkg + "~=1.4.1", ">=3." + oldest)) {
+            return project.lock(pkg).isEmpty() ? "nothing" : project.install(pkg);
         }
     }
 }

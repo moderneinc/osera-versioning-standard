@@ -3,6 +3,7 @@ package org.finos.osera.python;
 import org.jspecify.annotations.Nullable;
 
 import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
@@ -12,11 +13,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-/**
- * Which Python resolvers this machine can run. {@code installPythonTools} puts the pinned pip, uv,
- * pip-compile and Poetry in venvs under {@code build/python} and names them by system property; a
- * resolver that is absent, or another version, is a cell with no answer, so scenarios skip.
- */
+/** The Python resolvers {@code installPythonTools} installed. One that is absent, or another version, is a cell with no answer, so scenarios skip. */
 public final class PythonTools {
 
     public enum Resolver {
@@ -79,12 +76,19 @@ public final class PythonTools {
 
     private static String reportedVersion(String command) {
         try {
+            Path log = Files.createTempFile("osera-python", ".log");
+            log.toFile().deleteOnExit();
             Process process = new ProcessBuilder(List.of(command, "--version"))
               .redirectErrorStream(true)
+              .redirectOutput(log.toFile())
               .start();
             process.getOutputStream().close();
-            String output = new String(process.getInputStream().readAllBytes()).trim();
-            if (!process.waitFor(60, TimeUnit.SECONDS) || process.exitValue() != 0) {
+            if (!process.waitFor(60, TimeUnit.SECONDS)) {
+                process.destroyForcibly();
+                return "";
+            }
+            String output = Files.readString(log);
+            if (process.exitValue() != 0) {
                 return "";
             }
             // "pip 26.3 from …", "uv 0.13.9 (…)", "pip-compile, version 7.7.0", "Poetry (version 2.5.2)", "Python 3.14.7".

@@ -35,23 +35,23 @@ enum Consumer {
     /**
      * Publishes the maintainer's releases of {@code pkg}, and the parent if there is one.
      *
-     * @param newest the minor of the first Python {@code 1.5.0} supports
+     * @param firstPython the minor of the first Python {@code 1.5.0} supports
      * @return what the project declares, one requirement per line
      */
-    String publishAndDeclare(PythonVersioning versioning, String pkg, int newest) {
+    String publishAndDeclare(PythonVersioning versioning, String pkg, int firstPython) {
         for (String release : List.of("1.4.0", "1.4.1", "1.5.0")) {
-            versioning.mirror().publish(pkg, Release.of(release).onPython(requiresPython(release, newest)).withSourcePackage());
+            versioning.mirror().publish(pkg, Release.of(release).onPython(requiresPython(release, firstPython)).withSourcePackage());
         }
         if (parentRequires != null) {
             String parent = "acme-wrapper-" + pkg;
             versioning.mirror().publish(parent, "2.0", List.of(pkg + parentRequires));
             return parent + "==2.0";
         }
-        return declares.formatted(pkg, newest);
+        return declares.formatted(pkg, firstPython);
     }
 
-    static String requiresPython(String release, int newest) {
-        return release.equals("1.5.0") ? ">=3." + newest : ">=3.8";
+    static String requiresPython(String release, int firstPython) {
+        return release.equals("1.5.0") ? ">=3." + firstPython : ">=3.8";
     }
 
     @Override

@@ -155,8 +155,7 @@ same breath rather than leave it to be discovered.
 
 ## Python
 
-The local label puts the producer token where the npm scheme does, ahead of anything that counts, so
-the answer is npm's. Zenith publishes a backpatch of the same `1.4.1` to the same index:
+The local label puts the producer token where the npm scheme does, ahead of anything that counts, so the answer is npm's. Zenith publishes a backpatch of the same `1.4.1` to the same index:
 
 | a consumer whose requirement says | pip | uv | pip-compile | Poetry |
 |---|---|---|---|---|
@@ -164,31 +163,17 @@ the answer is npm's. Zenith publishes a backpatch of the same `1.4.1` to the sam
 | `~=1.4.1`, one backpatch from each | Zenith's | Zenith's | Zenith's | Zenith's |
 | `~=1.4.1`, five of ours against one of Zenith's | Zenith's | Zenith's | Zenith's | Zenith's |
 
-Only the exact pin holds. PEP 440 compares a local label segment by segment, words as strings and
-numbers as numbers, so `zenith` beats `osera` at the first character and the count behind it is
-never read:
+Only the exact pin holds. PEP 440 compares a local label segment by segment, words as strings and numbers as numbers, so `zenith` beats `osera` at the first character and the count behind it is never read:
 
 | | JVM, under CARE's numbering | npm | Python |
 |---|---|---|---|
 | a busier producer outranks a more relevant one | yes | **no**, measured | **no**, measured |
 | ties break on the producer's name | yes | yes | yes |
 
-The post-release spelling does not keep the count out, because `.postN` is compared before the
-label: in the same rows five of ours beat one of Zenith's under all four resolvers, and with one
-each the tie broke on the name.
+The post-release spelling does not keep the count out, because `.postN` is compared before the label: in the same rows five of ours beat one of Zenith's under all four resolvers, and with one each the tie broke on the name.
 
 ### No range can hold a consumer to a producer
 
-The npm constraint names a producer and cannot hold a consumer to it. A Python range cannot name
-one. PEP 440 allows a local label in a specifier only in an exact `==` or `!=` match (or as part of
-the plain string `===` compares), so every range, `~=1.4.1` and `==1.4.1` included, admits every
-producer's backpatch and lands on whichever sorts highest. The most it can do is exclude a rival's
-version it already knows, with `!=`. In chapter 2, `~=1.4.1` written as a uv override for our first
-backpatch moved to `1.4.1+zenith.1` once Zenith published. The configured tools were not run against
-a rival on Python.
+The npm constraint names a producer and cannot hold a consumer to it. A Python range cannot name one. PEP 440 allows a local label in a specifier only in an exact `==` or `!=` match (or as part of the plain string `===` compares), so every range, `~=1.4.1` and `==1.4.1` included, admits every producer's backpatch and lands on whichever sorts highest. The most it can do is exclude a rival's version it already knows, with `!=`. In chapter 2, `~=1.4.1` written as a uv override for our first backpatch moved to `1.4.1+zenith.1` once Zenith published. The configured tools were not run against a rival on Python.
 
-On npm two producers meet only where an overlay carries both. On Python PyPI's own rules do that
-work: PEP 440 says it "MUST NOT allow the use of local version identifiers", so no producer can
-publish `acme-logger==1.4.1+osera.1` there, and a rival's backpatch reaches a consumer only if the
-index chapter 2 recommends carries it. A standard that recommends `~=1.4.1` should still say that it
-admits whichever producer's backpatch that index serves.
+On npm two producers meet only where an overlay carries both. On Python PyPI's own rules do that work: PEP 440 says it "MUST NOT allow the use of local version identifiers", so no producer can publish `acme-logger==1.4.1+osera.1` there, and a rival's backpatch reaches a consumer only if the index chapter 2 recommends carries it. A standard that recommends `~=1.4.1` should still say that it admits whichever producer's backpatch that index serves.

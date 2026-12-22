@@ -149,23 +149,23 @@ val pythonVenv = layout.buildDirectory.dir("python/venv")
 // A venv of its own, so that Poetry's dependencies cannot move the pinned pip the pip cells run.
 val poetryVenv = layout.buildDirectory.dir("python/poetry")
 
-fun exitsZero(vararg command: String): Boolean = runCatching {
-    ProcessBuilder(*command)
-        .redirectErrorStream(true)
-        .start()
-        .let { it.inputStream.readAllBytes(); it.waitFor() == 0 }
-}.getOrDefault(false)
+fun output(vararg command: String): String? = runCatching {
+    val process = ProcessBuilder(*command).redirectErrorStream(true).start()
+    process.inputStream.bufferedReader().readText().takeIf { process.waitFor() == 0 }
+}.getOrNull()
 
-fun pythonIsUsable(path: String) = exitsZero(path, "-c", "import sys; sys.exit(0 if sys.version_info >= (3, 10) else 1)")
+fun exitsZero(vararg command: String) = output(*command) != null
+
+fun pythonIsUsable(path: String) = exitsZero(path, "-c", "import sys, ensurepip, venv; sys.exit(0 if sys.version_info >= (3, 10) else 1)")
 
 fun python27IsUsable(path: String) = exitsZero(path, "-c", "import sys, pip; sys.exit(0 if sys.version_info[:2] == (2, 7) else 1)")
 
-val python27Usable = providers.provider { python27.isPresent && python27IsUsable(python27.get()) }
+val usablePython27 = providers.provider { python27.orNull?.takeIf(::python27IsUsable) }
 
 val checkPython27 = tasks.register("checkPython27") {
     description = "Warns when the Python 2.7 cells are going to be skipped"
     doLast {
-        if (!python27Usable.get()) {
+        if (!usablePython27.isPresent) {
             logger.warn("No Python 2.7 with pip found, so the Python 2.7 cells are skipped. Point -Posera.python27 at one to run them.")
         }
     }
@@ -174,6 +174,7 @@ val checkPython27 = tasks.register("checkPython27") {
 val installPythonTools = tasks.register<Exec>("installPythonTools") {
     description = "Installs the pip, uv, pip-compile and Poetry the Python cells resolve with, into venvs of their own"
     onlyIf { python.isPresent && pythonIsUsable(python.get()) }
+    inputs.property("python", python.map { it + output(it, "--version") }.orElse(""))
     inputs.property("pip", pipVersion)
     inputs.property("uv", uvVersion)
     inputs.property("pipTools", pipToolsVersion)
@@ -233,6 +234,8 @@ val installDependabot = tasks.register<Exec>("installDependabot") {
 }
 
 tasks.withType<Test>().configureEach {
+    // OpenRewrite resolves inside this JVM, and reads uv's settings ahead of the project's own indexes.
+    setEnvironment(environment.filterKeys { !it.startsWith("UV_") })
     // npm's own resolution, and the npx that starts the recipe's RPC server, read config from the
     // file named here. MockNpmRegistry writes its URL into it once it has a port; the path has to
     // be fixed because the environment of a child process cannot be changed after the JVM starts.
@@ -245,7 +248,9 @@ tasks.withType<Test>().configureEach {
     val venv = pythonVenv.get().asFile
     val pythonUsable = providers.provider { python.isPresent && pythonIsUsable(python.get()) }
     inputs.property("pythonUsable", pythonUsable)
-    inputs.property("python27Usable", python27Usable)
+    // It names the Python and its version, which the path of the venv does not.
+    inputs.files(venv.resolve("pyvenv.cfg"))
+    inputs.property("python27", usablePython27.map { it + output(it, "-m", "pip", "--version") }.orElse(""))
     doFirst {
         if (pythonUsable.get()) {
             systemProperty("osera.python.pip", venv.resolve("bin/pip").absolutePath)
@@ -253,9 +258,7 @@ tasks.withType<Test>().configureEach {
             systemProperty("osera.python.pip-compile", venv.resolve("bin/pip-compile").absolutePath)
             systemProperty("osera.python.poetry", poetryVenv.get().asFile.resolve("bin/poetry").absolutePath)
         }
-        if (python27Usable.get()) {
-            systemProperty("osera.python27", python27.get())
-        }
+        usablePython27.orNull?.let { systemProperty("osera.python27", it) }
     }
     systemProperty("osera.python.pip.version", pipVersion)
     systemProperty("osera.python.uv.version", uvVersion)

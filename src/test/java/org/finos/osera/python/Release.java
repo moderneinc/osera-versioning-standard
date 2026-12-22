@@ -39,7 +39,6 @@ public record Release(String version, List<String> requiresDist, @Nullable Strin
         return new Release(version, requiresDist, requiresPython, wheelTags, sourcePackage, uploadedAt);
     }
 
-    /** The core metadata both a wheel and a source package carry. */
     String metadata(String name) {
         StringBuilder metadata = new StringBuilder("Metadata-Version: 2.2\nName: %s\nVersion: %s\n".formatted(name, version));
         if (requiresPython != null) {

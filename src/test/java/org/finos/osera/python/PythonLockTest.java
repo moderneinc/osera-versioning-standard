@@ -8,6 +8,7 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 
 import java.util.Arrays;
+import java.util.List;
 import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -35,11 +36,11 @@ public record PythonLockTest(PythonVersioning versioning) {
     void relockPicksBackpatch(Resolver tool) {
         String pkg = versioning.freshPackage();
         versioning.publishUpstream(pkg, "1.4.0", "1.4.1");
-        try (PythonProject project = PythonProject.locking(tool, versioning, MERGED, pkg + "~=1.4.1")) {
-            assertThat(project.lock(pkg)).as("first lock").isEqualTo("1.4.1");
+        try (LockedProject project = LockedProject.locking(tool, versioning, MERGED, pkg + "~=1.4.1")) {
+            assertThat(project.lock(pkg)).as("first lock").containsExactly("1.4.1");
             String patched = versioning.publish(pkg, "1.4.1");
 
-            assertThat(project.lock(pkg)).as("re-lock once the backpatch is published").isEqualTo(patched);
+            assertThat(project.lock(pkg)).as("re-lock once the backpatch is published").containsExactly(patched);
         }
     }
 
@@ -48,21 +49,20 @@ public record PythonLockTest(PythonVersioning versioning) {
     void upgradePackageMoves(Resolver tool) {
         String pkg = versioning.freshPackage();
         versioning.publishUpstream(pkg, "1.4.0", "1.4.1");
-        try (PythonProject project = PythonProject.locking(tool, versioning, MERGED, pkg + "~=1.4.1")) {
+        try (LockedProject project = LockedProject.locking(tool, versioning, MERGED, pkg + "~=1.4.1")) {
             project.lock(pkg);
             String patched = versioning.publish(pkg, "1.4.1");
 
-            assertThat(project.upgradePackage(pkg)).isEqualTo(patched);
+            assertThat(project.upgradePackage(pkg)).containsExactly(patched);
         }
     }
 
-    /** Whether CI's "is the lock file current" check would flag a project that has not taken the backpatch. */
     @ParameterizedTest(name = "{displayName}, {0}")
     @MethodSource("lockers")
     void lockCheckNoticesBackpatch(Resolver tool) {
         String pkg = versioning.freshPackage();
         versioning.publishUpstream(pkg, "1.4.0", "1.4.1");
-        try (PythonProject project = PythonProject.locking(tool, versioning, MERGED, pkg + "~=1.4.1")) {
+        try (LockedProject project = LockedProject.locking(tool, versioning, MERGED, pkg + "~=1.4.1")) {
             project.lock(pkg);
             versioning.publish(pkg, "1.4.1");
 
@@ -82,12 +82,12 @@ public record PythonLockTest(PythonVersioning versioning) {
     void writtenOnLockedProject(Resolver tool, ConstraintStrategy strategy) {
         String pkg = versioning.freshPackage();
         versioning.publishUpstream(pkg, "1.4.0", "1.4.1");
-        try (PythonProject project = PythonProject.locking(tool, versioning, MERGED, pkg + "~=1.4.1")) {
+        try (LockedProject project = LockedProject.locking(tool, versioning, MERGED, pkg + "~=1.4.1")) {
             project.lock(pkg);
             String patched = versioning.publish(pkg, "1.4.1");
             project.require(strategy.apply(versioning, pkg + "~=1.4.1", pkg, "1.4.1"));
 
-            assertThat(project.lock(pkg)).as("%s locking again once %s is written", tool, strategy).isEqualTo(patched);
+            assertThat(project.lock(pkg)).as("%s locking again once %s is written", tool, strategy).containsExactly(patched);
         }
     }
 
@@ -97,53 +97,50 @@ public record PythonLockTest(PythonVersioning versioning) {
         String pkg = versioning.freshPackage();
         versioning.publishUpstream(pkg, "1.4.0", "1.4.1");
         String first = versioning.publish(pkg, "1.4.1", PythonVersioning.OSERA, 1);
-        try (PythonProject project = PythonProject.locking(tool, versioning, MERGED, pkg + "~=1.4.1")) {
-            assertThat(project.lock(pkg)).as("first lock").isEqualTo(first);
+        try (LockedProject project = LockedProject.locking(tool, versioning, MERGED, pkg + "~=1.4.1")) {
+            assertThat(project.lock(pkg)).as("first lock").containsExactly(first);
             String second = versioning.publish(pkg, "1.4.1", PythonVersioning.OSERA, 2);
 
-            assertThat(project.upgradePackage(pkg)).isEqualTo(second);
+            assertThat(project.upgradePackage(pkg)).containsExactly(second);
         }
     }
 
-    /** Whether the pin keeps the local label, and pip accepts the hash written beside it. */
     @Test
     void hashesNameTheBackpatch() {
         String pkg = versioning.freshPackage();
         versioning.publishUpstream(pkg, "1.4.0", "1.4.1");
         String patched = versioning.publish(pkg, "1.4.1");
-        try (PythonProject project = PythonProject.locking(Resolver.PIP_COMPILE, versioning, MERGED, pkg + "~=1.4.1")) {
-            String pinned = project.lockWithHashes(pkg);
-            String installed = project.installFromLock(pkg, true);
+        try (PipCompileProject project = PipCompileProject.locking(versioning, MERGED, pkg + "~=1.4.1")) {
+            List<String> pinned = project.lockWithHashes(pkg);
+            String installed = project.installRequiringHashes(pkg);
 
             assertAll(
-              () -> assertThat(pinned).as("what requirements.txt pins").isEqualTo(patched),
+              () -> assertThat(pinned).as("what requirements.txt pins").containsExactly(patched),
               () -> assertThat(installed).as("what pip installs with --require-hashes").isEqualTo(patched));
         }
     }
 
-    /** A hash-checked install from a lock written before the backpatch, without locking again. */
     @Test
     void hashedLockAfterBackpatch() {
         String pkg = versioning.freshPackage();
         versioning.publishUpstream(pkg, "1.4.0", "1.4.1");
-        try (PythonProject project = PythonProject.locking(Resolver.PIP_COMPILE, versioning, MERGED, pkg + "~=1.4.1")) {
+        try (PipCompileProject project = PipCompileProject.locking(versioning, MERGED, pkg + "~=1.4.1")) {
             project.lockWithHashes(pkg);
             String patched = versioning.publish(pkg, "1.4.1");
 
-            assertThat(project.installFromLock(pkg, true)).as("what pip installs with --require-hashes").isEqualTo(patched);
+            assertThat(project.installRequiringHashes(pkg)).as("what pip installs with --require-hashes").isEqualTo(patched);
         }
     }
 
-    /** An install from a lock written before the backpatch, without locking again. */
     @Test
     void installFromStaleLock() {
         String pkg = versioning.freshPackage();
         versioning.publishUpstream(pkg, "1.4.0", "1.4.1");
-        try (PythonProject project = PythonProject.locking(Resolver.PIP_COMPILE, versioning, MERGED, pkg + "~=1.4.1")) {
+        try (PipCompileProject project = PipCompileProject.locking(versioning, MERGED, pkg + "~=1.4.1")) {
             project.lock(pkg);
             String patched = versioning.publish(pkg, "1.4.1");
 
-            assertThat(project.installFromLock(pkg, false)).as("what pip installs from requirements.txt").isEqualTo(patched);
+            assertThat(project.install(pkg)).as("what pip installs from requirements.txt").isEqualTo(patched);
         }
     }
 }
