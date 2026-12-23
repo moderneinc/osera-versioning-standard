@@ -29,35 +29,35 @@ public record NpmCatalogTest(PackageVersioning versioning) implements NpmBuild {
     public enum Catalog {
         // packages is what makes this a workspace, the smallest project a pnpm catalog needs.
         PnpmDefault(PackageManager.Pnpm, "pnpm-workspace.yaml", "catalog:",
-          //language=yaml
-          """
-          packages:
-            - '.'
-          catalog:
-            %s: '%s'
-          """),
+      //language=yaml
+      """
+        packages:
+          - '.'
+        catalog:
+          %s: '%s'
+        """),
         PnpmNamed(PackageManager.Pnpm, "pnpm-workspace.yaml", "catalog:stable",
           //language=yaml
           """
-          packages:
-            - '.'
-          catalogs:
-            stable:
-              %s: '%s'
-          """),
+            packages:
+              - '.'
+            catalogs:
+              stable:
+                %s: '%s'
+            """),
         YarnDefault(PackageManager.YarnBerry, ".yarnrc.yml", "catalog:",
           //language=yaml
           """
-          catalog:
-            %s: '%s'
-          """),
+            catalog:
+              %s: '%s'
+            """),
         YarnNamed(PackageManager.YarnBerry, ".yarnrc.yml", "catalog:stable",
           //language=yaml
           """
-          catalogs:
-            stable:
-              %s: '%s'
-          """);
+            catalogs:
+              stable:
+                %s: '%s'
+            """);
 
         private final PackageManager pm;
         private final String file;

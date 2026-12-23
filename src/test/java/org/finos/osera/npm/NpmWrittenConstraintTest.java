@@ -39,7 +39,7 @@ public record NpmWrittenConstraintTest(PackageVersioning versioning) {
       ^1.4.2-osera-00001 | a rival's backpatch       | 1    | 1.4.2-zenith-00001 | 1.4.2-osera-00001
       """, useHeadersInDisplayName = true)
     void landsOnTheRightVersion(String constraint, String description, int ours,
-                                @Nullable String upstream, String expected) {
+      @Nullable String upstream, String expected) {
         // Its own package: each row publishes a different future and must not see another row's.
         String pkg = versioning.freshPackage();
         versioning.publishUpstream(pkg, "1.4.0", "1.4.1", "1.5.0", "2.0.0");
