@@ -17,7 +17,7 @@ class TarballTest {
         byte[] tgz = Tarball.of("acme-logger", "1.4.1", Map.of());
 
         try (TarArchiveInputStream tar = new TarArchiveInputStream(
-          new GZIPInputStream(new ByteArrayInputStream(tgz)))) {
+               new GZIPInputStream(new ByteArrayInputStream(tgz)))) {
             var entry = tar.getNextEntry();
             assertThat(entry.getName()).isEqualTo("package/package.json");
             assertThat(new String(tar.readAllBytes(), UTF_8))
@@ -32,7 +32,7 @@ class TarballTest {
         byte[] tgz = Tarball.of("acme-wrapper", "3.0.0", Map.of("acme-logger", "~1.4.1"));
 
         try (TarArchiveInputStream tar = new TarArchiveInputStream(
-          new GZIPInputStream(new ByteArrayInputStream(tgz)))) {
+               new GZIPInputStream(new ByteArrayInputStream(tgz)))) {
             tar.getNextEntry();
             assertThat(new String(tar.readAllBytes(), UTF_8))
               .as("a resolver re-resolving the graph has to see this, or it orphans the dependency")
