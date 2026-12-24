@@ -2,6 +2,7 @@ package org.finos.osera;
 
 import org.finos.osera.providers.ProviderVersioning;
 import org.finos.osera.providers.npm.PackageVersioning;
+import org.finos.osera.providers.python.PythonVersioning;
 import org.junit.jupiter.api.extension.ExtensionContext;
 import org.junit.jupiter.api.extension.ParameterContext;
 import org.junit.jupiter.api.extension.ParameterResolutionException;
@@ -23,16 +24,17 @@ import java.util.stream.Stream;
  * run on its own falls back to the scheme's property from {@code junit-platform.properties} or
  * {@code -D}.
  *
- * <p>There are two hierarchies, one per ecosystem, because neither ecosystem's format is legal in
- * the other: {@code 2.14.1.1-osera-00001} is not valid SemVer, and {@code 1.4.2-osera-00001} is
- * the spelling the JVM chapters rule out.
+ * <p>There are three hierarchies, one per ecosystem, because no ecosystem's format is legal in
+ * the others: {@code 2.14.1.1-osera-00001} is not valid SemVer, {@code 1.4.2-osera-00001} is
+ * the spelling the JVM chapters rule out, and PEP 440 rejects both.
  */
 public class ProviderVersioningResolver implements ParameterResolver {
 
     /** Each sealed hierarchy of schemes, and the property naming one when no suite is running. */
     private static final Map<Class<?>, String> SCHEMES = Map.of(
       ProviderVersioning.class, "osera.versioning.jvm",
-      PackageVersioning.class, "osera.versioning.npm");
+      PackageVersioning.class, "osera.versioning.npm",
+      PythonVersioning.class, "osera.versioning.python");
 
     private static final Pattern SUITE_SEGMENT = Pattern.compile("\\[suite:([^\\]]+)\\]");
     private static final ExtensionContext.Namespace NAMESPACE = ExtensionContext.Namespace.create(ProviderVersioningResolver.class);
