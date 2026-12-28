@@ -51,7 +51,7 @@ public class ProviderVersioningResolver implements ParameterResolver {
           .or(() -> extensionContext.getConfigurationParameter(property))
           .orElseThrow(() -> new ParameterResolutionException(
             "No versioning scheme under test. Run one of " + schemes(hierarchy) +
-            " as a suite, or set -D" + property + " to its simple name"));
+              " as a suite, or set -D" + property + " to its simple name"));
 
         Class<?> type = Sealed.types(hierarchy)
           .filter(t -> t.getName().equals(scheme) || t.getSimpleName().equals(scheme))

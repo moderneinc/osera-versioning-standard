@@ -33,7 +33,7 @@ public final class NpmProject {
      * resolved none.
      */
     public static String resolve(MockNpmRegistry registry, PackageManager pm,
-                                 String name, String declared) {
+      String name, String declared) {
         //language=JSON
         String manifest = """
           {
@@ -52,7 +52,7 @@ public final class NpmProject {
      * @return the version {@code pm} installed for {@code name}, or {@code "nothing"}.
      */
     public static String install(MockNpmRegistry registry, PackageManager pm,
-                                 String name, String manifest) {
+      String name, String manifest) {
         return install(registry, pm, name, manifest, Map.of());
     }
 
@@ -62,7 +62,7 @@ public final class NpmProject {
      * @param alongside file name to contents, written into the project root
      */
     public static String install(MockNpmRegistry registry, PackageManager pm,
-                                 String name, String manifest, Map<String, String> alongside) {
+      String name, String manifest, Map<String, String> alongside) {
         Path project = null;
         try {
             project = Files.createTempDirectory("osera-npm");
@@ -70,8 +70,8 @@ public final class NpmProject {
             // Its own cache: a packument is cached per origin, and these scenarios change what one serves.
             Files.writeString(project.resolve(".npmrc"),
               "registry=%s\ncache=%s\n".formatted(registry.url(), project.resolve("cache"))
-              // pnpm symlinks by default, so hoist to get the tree shape this reads from.
-              + (pm == PackageManager.Pnpm ? "node-linker=hoisted\n" : ""));
+                // pnpm symlinks by default, so hoist to get the tree shape this reads from.
+                + (pm == PackageManager.Pnpm ? "node-linker=hoisted\n" : ""));
             if (pm == PackageManager.YarnBerry) {
                 // Berry reads neither from .npmrc, and refuses plaintext http unless whitelisted.
                 //language=yaml
@@ -162,9 +162,9 @@ public final class NpmProject {
     /** Whether the manager declined rather than broke. Each phrases it differently. */
     private static boolean refused(String output) {
         return output.contains("No matching version")
-               || output.contains("No candidates found")
-               || output.contains("doesn't satisfy")
-               || output.contains("could not be found")
-               || output.contains("are quarantined");
+          || output.contains("No candidates found")
+          || output.contains("doesn't satisfy")
+          || output.contains("could not be found")
+          || output.contains("are quarantined");
     }
 }

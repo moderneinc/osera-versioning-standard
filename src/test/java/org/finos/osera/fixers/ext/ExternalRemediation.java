@@ -180,7 +180,7 @@ public final class ExternalRemediation extends ScanningRecipe<ExternalRemediatio
             case Toml.Document ignored -> TomlParser.builder().build();
             case Yaml.Documents ignored -> YamlParser.builder().build();
             default -> throw new IllegalStateException("No parser for " + source.getClass().getSimpleName() +
-                                                       "; add one when the TCK grows a source type");
+              "; add one when the TCK grows a source type");
         };
     }
 
